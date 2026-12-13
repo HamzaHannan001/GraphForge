@@ -1,6 +1,6 @@
 # GraphForge Architecture
 
-> Status: reflects the repository as of the Day 1 milestone (foundation). Sections marked
+> Status: reflects the repository as of the Day 2 milestone (graph engine). Sections marked
 > _planned_ describe the agreed design for work that has not been implemented yet.
 
 ## 1. Overview
@@ -37,8 +37,8 @@ The repository is a pnpm workspace.
 | `apps/api`            | `@graphforge/api`        | Fastify REST API: HTTP, validation, persistence               |
 | `packages/algorithms` | `@graphforge/algorithms` | All graph and scheduling algorithms, written by hand          |
 | `packages/shared`     | `@graphforge/shared`     | Zod schemas, inferred types and constants shared by both apps |
-| `benchmarks/`         | -                        | Synthetic graph generators and benchmark runners _(planned)_  |
-| `datasets/`           | -                        | Reproducible sample graphs _(planned)_                        |
+| `benchmarks/`         | `@graphforge/benchmarks` | Seeded graph generators (done); benchmark runners _(planned)_ |
+| `datasets/`           | -                        | Generated, reproducible sample graphs                         |
 | `docs/`               | -                        | Technical documentation                                       |
 
 ### Dependency rules

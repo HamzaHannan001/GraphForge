@@ -290,6 +290,16 @@ importers:
         specifier: ^3.4.1
         version: 3.4.1(typescript@5.9.3)
 
+  benchmarks:
+    dependencies:
+      '@graphforge/algorithms':
+        specifier: workspace:*
+        version: link:../packages/algorithms
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+
   packages/algorithms: {}
 
   packages/shared:

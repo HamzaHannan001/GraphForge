@@ -10,8 +10,9 @@ can run in parallel, and what must be rebuilt when one module changes.
 GraphForge is an analysis and simulation tool. It does not compile software or replace build
 systems such as npm, Maven or Gradle.
 
-> **Project status: foundation (Day 1 of 21).** The monorepo, tooling, API skeleton and web
-> skeleton are in place. The algorithms and product features are not implemented yet.
+> **Project status: graph engine (Day 2 of 21).** The monorepo, tooling, API skeleton, web
+> skeleton, adjacency-list graph, graph validation and sample datasets are in place. Traversal,
+> ordering, scheduling and the product features are not implemented yet.
 
 ## Tech stack
 
@@ -27,8 +28,8 @@ apps/
 packages/
   algorithms/   Graph + scheduling algorithms (no dependencies)
   shared/       Zod schemas, types and constants shared by web and api
-benchmarks/     Benchmark generators and runners (planned)
-datasets/       Sample graphs (planned)
+benchmarks/     Seeded graph generators; benchmark runners (planned)
+datasets/       Generated sample graphs (see datasets/README.md)
 docs/           Technical documentation
 ```
 

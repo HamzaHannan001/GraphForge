@@ -13,6 +13,7 @@
     "dev:api": "pnpm --filter @graphforge/api dev",
     "dev:web": "pnpm --filter @graphforge/web dev",
     "build": "pnpm -r build",
+    "generate:datasets": "pnpm --filter @graphforge/benchmarks generate:datasets",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",

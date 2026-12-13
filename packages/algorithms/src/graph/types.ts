@@ -23,3 +23,9 @@ export interface DirectedEdge {
   readonly from: VertexId;
   readonly to: VertexId;
 }
+
+/** Plain-data description of a graph: the JSON import/export format. */
+export interface GraphData {
+  readonly nodes: readonly WeightedVertex[];
+  readonly edges: readonly DirectedEdge[];
+}
