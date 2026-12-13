@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { buildGraph, validateGraphData, type GraphData } from '@graphforge/algorithms';
+import {
+  bfsAll,
+  buildGraph,
+  dfsAll,
+  validateGraphData,
+  type GraphData,
+} from '@graphforge/algorithms';
 import { describe, expect, it } from 'vitest';
 import { generateCyclicGraph, generateDag, nodeId } from './dag';
 import { DATASET_SPECS, serializeGraphData } from './datasets';
@@ -149,6 +155,17 @@ describe('committed datasets', () => {
       const graph = buildGraph(parsed);
       expect(graph.vertexCount).toBe(parsed.nodes.length);
       expect(graph.edgeCount).toBe(parsed.edges.length);
+    },
+  );
+
+  it.each(DATASET_SPECS.map((spec) => [spec.file, spec] as const))(
+    '%s: BFS and DFS each visit every node exactly once',
+    (_file, spec) => {
+      const graph = buildGraph(spec.generate());
+      const all = graph.vertices().sort();
+      expect([...bfsAll(graph).order].sort()).toEqual(all);
+      expect([...dfsAll(graph).order].sort()).toEqual(all);
+      expect([...dfsAll(graph).postOrder].sort()).toEqual(all);
     },
   );
 

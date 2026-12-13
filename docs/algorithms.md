@@ -8,8 +8,8 @@ exists in the code today.
 | --- | -------------------------------------- | ----------- | ------------------------- |
 | 1   | Graph representation (adjacency list)  | Implemented | `src/graph/graph.ts`      |
 | -   | Graph validation                       | Implemented | `src/graph/validation.ts` |
-| 2   | Breadth-first search                   | Planned     | `src/traversal/`          |
-| 3   | Depth-first search                     | Planned     | `src/traversal/`          |
+| 2   | Breadth-first search                   | Implemented | `src/traversal/bfs.ts`    |
+| 3   | Depth-first search                     | Implemented | `src/traversal/dfs.ts`    |
 | 4   | Topological sorting (Kahn)             | Planned     | `src/sorting/`            |
 | 5   | Cycle detection (DFS)                  | Planned     | `src/cycle-detection/`    |
 | 6   | Strongly connected components (Tarjan) | Planned     | `src/scc/`                |
@@ -121,3 +121,118 @@ There are two layers of validation, each with one job:
 
 1. `packages/shared` (Zod) checks the **shape** of incoming JSON: fields present, correct types.
 2. `packages/algorithms` checks the **structure**: uniqueness and references.
+
+## 2. Breadth-first search (BFS)
+
+Source: `src/traversal/bfs.ts`, queue in `src/traversal/queue.ts`.
+
+### Purpose
+
+Visit everything reachable from a start vertex, **nearest first**. With the GraphForge edge
+convention, a BFS from task `T` visits `T` and every task downstream of it: all tasks that
+directly or transitively depend on `T`. This is the basis of dependency exploration and of the
+incremental rebuild analysis.
+
+### How it works
+
+1. Mark the start vertex as seen with level 0 and put it in a queue.
+2. Take the oldest vertex out of the queue and record it as visited.
+3. For each of its neighbours that has not been seen: mark it, record its level (current + 1) and
+   its parent, and put it in the queue.
+4. Repeat from step 2 until the queue is empty.
+
+Because a queue is first-in-first-out, every vertex at distance `d` leaves the queue before any
+vertex at distance `d + 1`. The first time a vertex is reached is therefore along a path with the
+fewest possible edges, so `levels` holds true shortest distances (in edges) and following
+`parents` back to the start reconstructs a shortest path.
+
+A vertex is marked when it is **queued**, not when it is dequeued. This guarantees each vertex
+enters the queue at most once and is what makes BFS terminate on graphs with cycles.
+
+### Example
+
+```
+DB -> AUTH -> DASH
+DB -> ANALYTICS -> REPORT
+```
+
+`bfs(graph, 'DB')` visits `DB, AUTH, ANALYTICS, DASH, REPORT` with levels `0, 1, 1, 2, 2`.
+
+### The queue
+
+JavaScript arrays have no efficient "remove from the front": `Array.shift()` moves every
+remaining element and costs O(n), which would make BFS O(V^2). `Queue` keeps a head index into a
+backing array and advances it on dequeue; when half the array is consumed, the dead prefix is
+dropped in one step. Enqueue and dequeue are O(1) amortised.
+
+### Functions
+
+| Function                   | Result                                                                |
+| -------------------------- | --------------------------------------------------------------------- |
+| `bfs(graph, start)`        | `order`, `levels`, `parents` for everything reachable from `start`    |
+| `bfsAll(graph)`            | The same for the whole graph, plus `roots` (where each sweep started) |
+| `isReachable(graph, a, b)` | Whether `b` is downstream of `a`; stops as soon as `b` is found       |
+
+`bfsAll` tries vertices as roots in insertion order and starts a new sweep at each vertex that no
+earlier sweep reached, so disconnected parts of the graph are covered.
+
+## 3. Depth-first search (DFS)
+
+Source: `src/traversal/dfs.ts`.
+
+### Purpose
+
+Visit everything reachable from a start vertex by following one path **as deep as possible**
+before backing up. DFS provides the vertex _finishing order_ that cycle detection, DFS-based
+topological sorting and Tarjan's algorithm are built on.
+
+### How it works
+
+1. Discover the start vertex: record it in `order` and push a frame for it onto a stack.
+2. Look at the frame on top of the stack. If it has an unexplored edge, take the next one; if
+   that neighbour has not been discovered, discover it (record it, push a frame for it).
+3. If the top frame has no unexplored edges left, the vertex is **finished**: append it to
+   `postOrder` and pop the frame.
+4. Repeat from step 2 until the stack is empty.
+
+### Why iterative
+
+The textbook DFS is recursive and uses one call-stack frame per vertex on the current path. A
+dependency chain of tens of thousands of tasks would exceed the JavaScript call-stack limit and
+crash. This implementation keeps its own stack on the heap. Each frame stores the vertex and the
+index of its next unexplored neighbour, so the visiting order is identical to the recursive
+algorithm; a test checks this against a recursive reference implementation.
+
+### Example
+
+On the same graph, `dfs(graph, 'DB')` gives
+
+- `order` (discovery): `DB, AUTH, DASH, ANALYTICS, REPORT`
+- `postOrder` (finishing): `DASH, AUTH, REPORT, ANALYTICS, DB`
+
+Compare BFS, which visits `ANALYTICS` before `DASH`.
+
+### Post-order
+
+A vertex is finished only after everything reachable from it is finished. On an acyclic graph
+this means every task finishes after all of its dependents, so the **reverse** of `postOrder` is
+a valid execution order.
+
+### Functions
+
+| Function            | Result                                                                |
+| ------------------- | --------------------------------------------------------------------- |
+| `dfs(graph, start)` | `order`, `postOrder`, `parents` for everything reachable from `start` |
+| `dfsAll(graph)`     | The same for the whole graph, plus `roots`                            |
+
+## BFS and DFS compared
+
+|                        | BFS                             | DFS                                        |
+| ---------------------- | ------------------------------- | ------------------------------------------ |
+| Data structure         | Queue (FIFO)                    | Stack (LIFO)                               |
+| Visiting order         | Level by level, nearest first   | One path to its end, then back up          |
+| Extra information      | Shortest distance in edges      | Finishing order                            |
+| Used in GraphForge for | Reachability, downstream impact | Cycle detection, SCC, topological ordering |
+| Time                   | O(V + E)                        | O(V + E)                                   |
+
+Both visit exactly the same set of vertices from a given start; only the order differs.

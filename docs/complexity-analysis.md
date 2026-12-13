@@ -60,3 +60,55 @@ Best case equals worst case: every node and edge is always examined, because the
 reports all problems rather than stopping at the first.
 
 `buildGraph`: validation plus V `addVertex` and E `addEdge` calls, so **O(V + E) average**.
+
+## 2. Breadth-first search
+
+`bfs`, `bfsAll`: **O(V + E) time, O(V) auxiliary space.**
+
+- Each vertex is marked when first queued, so it is enqueued and dequeued at most once: O(V)
+  queue operations, each O(1) amortised.
+- When a vertex is dequeued its neighbour list is read once, so across the whole run every edge
+  is examined at most once: O(E).
+- `bfsAll` shares the marks between sweeps, so the total is still O(V + E), not O(V * (V + E)).
+- Auxiliary space: the level map and parent map hold one entry per visited vertex, and the queue
+  never holds more than V vertices.
+
+| Case  | Time              | When                                        |
+| ----- | ----------------- | ------------------------------------------- |
+| Best  | O(1 + deg(start)) | `bfs` from a vertex with nothing downstream |
+| Worst | O(V + E)          | Everything is reachable from the start      |
+
+More precisely, `bfs` costs O(V_r + E_r), where V_r and E_r are the vertices reachable from the
+start and the edges leaving them. `bfsAll` is always Theta(V + E).
+
+`isReachable` has the same worst case but returns as soon as the target is seen; its best case is
+O(1) (source equals target, or the target is the first neighbour examined).
+
+`Queue`: `enqueue` and `dequeue` are O(1) amortised. A compaction copies the live elements only
+after at least as many elements have been dequeued, so its cost is paid for by those dequeues.
+
+## 3. Depth-first search
+
+`dfs`, `dfsAll`: **O(V + E) time.**
+
+- Each vertex is discovered once and gets exactly one stack frame: O(V) pushes and pops.
+- Each loop iteration either advances one frame's neighbour index (once per edge: O(E) in total)
+  or pops a frame (O(V) in total).
+
+Auxiliary space: **O(V)** for the parent map (which doubles as the visited set) and the two
+output orders. The explicit stack holds one frame per vertex on the current path, at most V
+frames. Each frame also holds a copy of that vertex's neighbour list, so the stack's contents are
+bounded by the sum of the out-degrees of the vertices on the path, which is at most E. The stack
+is therefore O(V + E) in the worst case and O(depth * average degree) in practice.
+
+| Case  | Time              | When                                        |
+| ----- | ----------------- | ------------------------------------------- |
+| Best  | O(1 + deg(start)) | `dfs` from a vertex with nothing downstream |
+| Worst | O(V + E)          | Everything is reachable from the start      |
+
+`dfsAll` is always Theta(V + E).
+
+### Recursion depth
+
+A recursive DFS has the same asymptotic cost but its depth is limited by the call stack. The
+iterative version has no such limit; the test suite runs it on a single chain of 25,000 vertices.
