@@ -1,0 +1,72 @@
+# GraphForge
+
+**Understand Dependencies. Eliminate Bottlenecks. Optimize Execution.**
+
+GraphForge is a dependency intelligence and build optimization platform. It analyses directed
+dependency graphs with hand-written graph algorithms to answer questions such as: in what order
+must modules be processed, are there circular dependencies, which modules delay completion, what
+can run in parallel, and what must be rebuilt when one module changes.
+
+GraphForge is an analysis and simulation tool. It does not compile software or replace build
+systems such as npm, Maven or Gradle.
+
+> **Project status: foundation (Day 1 of 21).** The monorepo, tooling, API skeleton and web
+> skeleton are in place. The algorithms and product features are not implemented yet.
+
+## Tech stack
+
+TypeScript · Nuxt 3 / Vue 3 · Fastify · PostgreSQL + Drizzle ORM · Zod · Tailwind CSS ·
+Cytoscape.js · Apache ECharts · Vitest · pnpm workspaces
+
+## Repository layout
+
+```
+apps/
+  web/          Nuxt frontend
+  api/          Fastify REST API
+packages/
+  algorithms/   Graph + scheduling algorithms (no dependencies)
+  shared/       Zod schemas, types and constants shared by web and api
+benchmarks/     Benchmark generators and runners (planned)
+datasets/       Sample graphs (planned)
+docs/           Technical documentation
+```
+
+See [docs/architecture.md](docs/architecture.md) for the design and the rules that keep the
+algorithm package independent.
+
+## Getting started
+
+Requirements: Node.js >= 22.12 and pnpm 12.
+
+```bash
+pnpm install
+cp .env.example .env   # optional; sensible defaults are built in
+```
+
+Run the two apps in separate terminals:
+
+```bash
+pnpm dev:api   # http://localhost:4000  (health check: /api/health)
+pnpm dev:web   # http://localhost:3000
+```
+
+## Scripts
+
+| Command             | What it does                             |
+| ------------------- | ---------------------------------------- |
+| `pnpm test`         | Run all unit tests (Vitest)              |
+| `pnpm typecheck`    | Type-check every package                 |
+| `pnpm lint`         | Lint with ESLint                         |
+| `pnpm format`       | Format with Prettier                     |
+| `pnpm format:check` | Verify formatting without changing files |
+| `pnpm build`        | Production build of the web app          |
+| `pnpm check`        | Format check + lint + type-check + tests |
+
+## Environment variables
+
+Documented in [.env.example](.env.example). Never commit a real `.env` file.
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,9 @@
+node_modules
+dist
+.output
+.nuxt
+coverage
+pnpm-lock.yaml
+extra
+prompt.txt
+benchmarks/results

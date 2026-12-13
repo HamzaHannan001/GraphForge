@@ -1,0 +1,4 @@
+{
+  // Nuxt generates the real compiler options (aliases, auto-imports) into .nuxt/
+  "extends": "./.nuxt/tsconfig.json"
+}

@@ -1,0 +1,8 @@
+@import 'tailwindcss';
+
+/* Dark-first: the `dark` class on <html> drives Tailwind's dark: variant. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+html {
+  color-scheme: dark;
+}

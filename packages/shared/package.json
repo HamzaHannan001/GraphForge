@@ -1,0 +1,17 @@
+{
+  "name": "@graphforge/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared Zod schemas, types and constants used by the GraphForge API and web app",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
