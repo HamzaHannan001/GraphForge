@@ -1,6 +1,7 @@
 import cors from '@fastify/cors';
-import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiFailure } from '@graphforge/shared';
+import { toErrorResponse } from './errors';
 import { healthRoutes } from './modules/health/health.routes';
 
 export interface BuildAppOptions {
@@ -32,20 +33,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     return reply.status(404).send(body);
   });
 
-  app.setErrorHandler((error: FastifyError, request, reply) => {
-    const statusCode =
-      error.statusCode !== undefined && error.statusCode >= 400 ? error.statusCode : 500;
+  app.setErrorHandler((error, request, reply) => {
+    const { statusCode, body } = toErrorResponse(error);
     if (statusCode >= 500) {
       request.log.error(error);
     }
-    const body: ApiFailure = {
-      success: false,
-      error: {
-        code: statusCode >= 500 ? 'INTERNAL_ERROR' : (error.code ?? 'BAD_REQUEST'),
-        // Never leak internal error details to clients.
-        message: statusCode >= 500 ? 'Internal server error' : error.message,
-      },
-    };
     return reply.status(statusCode).send(body);
   });
 

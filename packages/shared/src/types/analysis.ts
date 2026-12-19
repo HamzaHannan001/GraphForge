@@ -60,3 +60,58 @@ export interface CycleAnalysis {
   /** Nodes of all cyclic components and the edges that run inside them. */
   highlight: GraphHighlight;
 }
+
+export interface TaskTimingInfo {
+  id: string;
+  duration: number;
+  earliestStart: number;
+  earliestFinish: number;
+  latestStart: number;
+  latestFinish: number;
+  /** latestStart - earliestStart. */
+  slack: number;
+  isCritical: boolean;
+}
+
+export interface CriticalPathAnalysis {
+  /** Minimum completion time with unlimited workers. */
+  projectDuration: number;
+  /** Every task, in execution order. */
+  tasks: TaskTimingInfo[];
+  /** All zero-slack tasks. */
+  criticalTasks: string[];
+  /** One longest chain of dependent tasks. */
+  criticalPath: string[];
+  /** The critical path and the edges along it. */
+  highlight: GraphHighlight;
+}
+
+export interface GraphIssueInfo {
+  code: string;
+  message: string;
+  /** Location in the graph document, e.g. `nodes[3]` or `edges[7]`. */
+  path: string;
+}
+
+export interface GraphValidationAnalysis {
+  valid: boolean;
+  issues: GraphIssueInfo[];
+}
+
+export interface GraphStatistics {
+  nodeCount: number;
+  edgeCount: number;
+  /** Sum of all task durations: the time a single worker needs. */
+  totalDuration: number;
+  isAcyclic: boolean;
+  /** Number of strongly connected components that contain a cycle. */
+  cyclicComponentCount: number;
+  /** Longest chain of prerequisites, in edges. `null` when the graph is cyclic. */
+  maxDepth: number | null;
+  /** Mean dependency depth over all tasks. `null` when the graph is cyclic. */
+  averageDepth: number | null;
+  /** Tasks with no prerequisites. */
+  sourceCount: number;
+  /** Tasks nothing depends on. */
+  sinkCount: number;
+}
