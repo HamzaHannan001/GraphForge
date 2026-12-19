@@ -222,3 +222,49 @@ the tests) is exponential in the worst case, because a DAG can contain exponenti
 
 `dependencyDepth`: **O(V + E) time, O(V) auxiliary space** - one topological sort plus one pass
 in which each vertex and edge is handled once. Theta(V + E) in every case.
+
+## 8. Task scheduling
+
+### Binary heap (`PriorityQueue`)
+
+| Operation | Time     | Why                                                     |
+| --------- | -------- | ------------------------------------------------------- |
+| `push`    | O(log n) | Sift up along one root path; the tree has height log2 n |
+| `pop`     | O(log n) | Sift down along one root path                           |
+| `peek`    | O(1)     | The first element is at index 0                         |
+
+Space O(n). A sorted array would make `pop` O(1) but `push` O(n); an unsorted array the reverse.
+The heap is the usual choice when both operations are frequent.
+
+### `remainingPathLengths`
+
+**O(V + E) time, O(V) space.** One pass in reverse topological order; each vertex and each edge
+is read once.
+
+### `scheduleTasks`
+
+**O(V log V + E) time, O(V + m') auxiliary space**, where `m' = min(m, V)` is the number of
+workers that can ever be used.
+
+- Topological sort and in-degree counting: O(V + E).
+- Priorities: O(1) per task, plus O(V + E) once for `critical-path-first`.
+- Each task is pushed to and popped from the ready queue once and the running queue once:
+  4V heap operations of O(log V).
+- Each start and each completion pops or pushes one worker number: 2V operations of O(log m').
+- Releasing dependents reads every edge once: O(E).
+
+The number of loop iterations is bounded by the number of tasks, not by the makespan, because
+the simulation jumps between completions rather than stepping through time.
+
+Best and worst case are the same order. The requested worker count does not affect the cost
+beyond `V`, so asking for a million workers is not more expensive than asking for `V`.
+
+### `findScheduleViolations`
+
+O(V log V + E): one pass over tasks, one over edges, and a sort of each worker's tasks.
+
+### Why not compute the optimal schedule?
+
+Minimising makespan with precedence constraints on two or more identical workers is NP-hard in
+general. An exact search would take exponential time. The heuristics run in near-linear time and
+are provably within a factor `2 - 1/m` of optimal.

@@ -554,6 +554,113 @@ Depth is not the same as a BFS level: BFS gives the _shortest_ distance from a s
 depth the _longest_ chain of prerequisites. For `A -> B -> C` plus `A -> C`, the BFS level of
 `C` is 1 but its depth is 2, because `C` still has to wait for `B`.
 
+## 8. Task scheduling on a limited number of workers
+
+Source: `packages/algorithms/src/scheduling/`.
+
+Critical path analysis assumes any number of tasks can run at once. A real build has `m`
+workers. The scheduler decides which worker runs which task and when.
+
+### Model
+
+- A task can start once all of its prerequisites have finished.
+- A worker runs one task at a time and never interrupts it.
+- All workers are identical.
+- The goal is a small **makespan**: the time at which the last task finishes.
+
+Finding the smallest possible makespan is NP-hard for two or more workers, so the scheduler
+uses heuristics. All four strategies share one procedure and differ only in how they rank the
+tasks that are ready.
+
+### Event-driven list scheduling (`scheduleTasks`)
+
+1. Count the unfinished prerequisites of every task. Tasks with none are ready at time 0.
+2. While a worker is idle and a task is ready, give the highest-priority ready task to the
+   lowest-numbered idle worker.
+3. Jump to the next time a running task finishes. Free its worker, and lower the count of each
+   of its dependents; a dependent that reaches zero becomes ready. Go to step 2.
+
+Three priority queues (binary heaps, `priority-queue.ts`) hold the ready tasks (by priority),
+the running tasks (by finish time) and the idle worker numbers. The simulation jumps from one
+completion to the next, so its cost does not depend on how long the tasks are.
+
+The scheduler is **work-conserving**: it never leaves a worker idle while a task is ready.
+
+### Strategies
+
+| Strategy                  | Ready task chosen first                                      |
+| ------------------------- | ------------------------------------------------------------ |
+| `sequential`              | Arrival order, on one worker. The baseline.                  |
+| `fifo`                    | The one that became ready first                              |
+| `critical-path-first`     | The one with the longest chain of work still depending on it |
+| `longest-processing-time` | The one with the largest duration                            |
+
+Ties are always broken by arrival order, so a schedule is fully deterministic.
+
+`sequential` produces exactly Kahn's topological order, and its makespan is the sum of all
+durations.
+
+For `critical-path-first` the priority of a task is its _remaining path length_:
+
+```
+remaining(v) = duration(v) + max over dependents w of remaining(w)
+```
+
+computed once by dynamic programming in reverse topological order (`remainingPathLengths`). Its
+maximum over all tasks is the critical path length.
+
+### Worked example: why the strategy matters
+
+Four tasks on two workers. `X` is short, but it unlocks the long task `Y`.
+
+```
+S1 (2)     S2 (2)     X (1) -> Y (10)
+```
+
+| Strategy                  | Worker 0              | Worker 1       | Makespan |
+| ------------------------- | --------------------- | -------------- | -------- |
+| `fifo`                    | S1 0-2, X 2-3, Y 3-13 | S2 0-2         | 13       |
+| `longest-processing-time` | S1 0-2, X 2-3, Y 3-13 | S2 0-2         | 13       |
+| `critical-path-first`     | X 0-1, Y 1-11         | S1 0-2, S2 2-4 | 11       |
+
+FIFO takes tasks in arrival order. Longest-processing-time looks only at each task's own
+duration, so it also starts `S1` and `S2` first. Critical-path-first sees that 11 units of work
+hang on `X` and starts it immediately. 11 is optimal here: the chain `X -> Y` alone takes 11.
+
+Longest-processing-time helps in the opposite situation, independent tasks of different sizes:
+for durations 1, 1, 2 on two workers FIFO gives makespan 3 and longest-first gives 2.
+
+### Quality guarantee
+
+Let `W` be the total work and `C` the critical path length. No schedule can beat
+`max(C, W / m)`. Because the scheduler is work-conserving, Graham's bound holds for every
+strategy:
+
+```
+makespan <= W / m + (1 - 1/m) * C  <=  (2 - 1/m) * optimum
+```
+
+Reason: at any moment either all `m` workers are busy, or some worker is idle. Whenever a worker
+is idle, every ready task is running, so the longest remaining chain is being worked on; the
+total length of such moments is at most `C`. The busy-everywhere moments total at most
+`(W - C) / m`. The tests check both bounds for every strategy on random graphs.
+
+### Edge cases
+
+- Empty graph: no tasks, makespan 0.
+- Zero-duration tasks finish at the moment they start and release their dependents at that
+  same moment.
+- More workers than tasks: allowed; the extra workers stay idle.
+- Cyclic graph: `CYCLE_DETECTED`, with the blocked tasks listed.
+- Worker count that is not an integer of at least 1: `INVALID_ARGUMENT`.
+
+### Checking a schedule (`findScheduleViolations`)
+
+A separate function checks any schedule against the rules of the model without knowing how it
+was produced: every task exactly once, valid worker numbers, consistent times, no task before
+its prerequisites finish, no overlap on a worker, correct makespan. The tests run it on every
+schedule they generate.
+
 ## Result types for visualisation
 
 `packages/shared/src/types/analysis.ts` defines the JSON shapes in which analysis results will

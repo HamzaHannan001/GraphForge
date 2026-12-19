@@ -6,6 +6,7 @@ export type GraphErrorCode =
   | 'DUPLICATE_EDGE'
   | 'EDGE_NOT_FOUND'
   | 'INVALID_GRAPH'
+  | 'INVALID_ARGUMENT'
   | 'CYCLE_DETECTED';
 
 /**

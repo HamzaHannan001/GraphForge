@@ -16,6 +16,16 @@ export {
   type TaskTiming,
 } from './optimization/critical-path';
 export { dependencyDepth, type DependencyDepthResult } from './optimization/dependency-depth';
+export { PriorityQueue } from './scheduling/priority-queue';
+export { remainingPathLengths, scheduleTasks } from './scheduling/scheduler';
+export { findScheduleViolations } from './scheduling/verify';
+export {
+  SCHEDULING_STRATEGIES,
+  type ScheduleOptions,
+  type ScheduleResult,
+  type ScheduledTask,
+  type SchedulingStrategy,
+} from './scheduling/types';
 export {
   buildGraph,
   validateGraphData,

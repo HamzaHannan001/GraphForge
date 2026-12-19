@@ -45,6 +45,7 @@ const GRAPH_ERROR_STATUS: Record<GraphErrorCode, number> = {
   INVALID_VERTEX_ID: 422,
   INVALID_DURATION: 422,
   INVALID_GRAPH: 422,
+  INVALID_ARGUMENT: 422,
 };
 
 export interface ErrorResponse {
