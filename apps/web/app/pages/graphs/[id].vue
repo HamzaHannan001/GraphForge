@@ -1,16 +1,30 @@
 <script setup lang="ts">
 import type {
+  CriticalPathAnalysis,
+  CycleAnalysis,
+  GraphEdgeInput,
+  GraphHighlight,
+  GraphIssueInfo,
   GraphStatistics,
   GraphValidationAnalysis,
   GraphVersionDetail,
+  GraphVersionSummary,
+  TopologicalSortAnalysis,
+  TraversalAlgorithm,
+  TraversalAnalysis,
 } from '@graphforge/shared';
+
+/** Above this size the picture is unreadable and slow, so drawing is opt-in. */
+const RENDER_LIMIT = 1500;
+/** Long result lists are shortened on screen. */
+const LIST_LIMIT = 60;
 
 const route = useRoute();
 const graphId = computed(() => String(route.params.id));
 const api = useApi();
 
-// The graph document and its statistics. The statistics are computed by the
-// API (algorithm package); this page only displays them.
+// The stored graph and its statistics. Statistics come from the API; this
+// page never computes a graph result itself.
 const { data, error, status, refresh } = useAsyncData(
   () => `graph-${graphId.value}`,
   async () => {
@@ -31,9 +45,205 @@ useHead({
   title: () => (data.value ? `Graph v${data.value.version.version} · GraphForge` : 'Graph'),
 });
 
+// --- Draft, selection --------------------------------------------------------
+
+const draft = useGraphDraft();
+const selectedNode = ref<string | null>(null);
+const selectedEdge = ref<GraphEdgeInput | null>(null);
+const renderLarge = ref(false);
+
+watch(
+  data,
+  (loaded) => {
+    if (!loaded) return;
+    draft.reset(loaded.version.graph);
+    selectedNode.value = null;
+    selectedEdge.value = null;
+    renderLarge.value = false;
+    clearResult();
+  },
+  { immediate: true },
+);
+
+const canRender = computed(() => draft.nodes.value.length <= RENDER_LIMIT || renderLarge.value);
+const selectedNodeData = computed(
+  () => draft.nodes.value.find((node) => node.id === selectedNode.value) ?? null,
+);
+
+// --- Analysis ----------------------------------------------------------------
+
+type Result =
+  | { kind: 'traversal'; data: TraversalAnalysis }
+  | { kind: 'topological'; data: TopologicalSortAnalysis }
+  | { kind: 'cycles'; data: CycleAnalysis }
+  | { kind: 'critical'; data: CriticalPathAnalysis };
+
+const result = ref<Result | null>(null);
+const running = ref<string | null>(null);
+const analysisError = ref<string | null>(null);
+
+function clearResult() {
+  result.value = null;
+  analysisError.value = null;
+}
+
+async function run(name: string, task: () => Promise<Result>) {
+  running.value = name;
+  analysisError.value = null;
+  try {
+    result.value = await task();
+  } catch (cause) {
+    result.value = null;
+    analysisError.value =
+      cause instanceof ApiError && cause.code === 'CYCLE_DETECTED'
+        ? 'This graph contains a circular dependency, so it has no critical path. Run "Find cycles" to see it.'
+        : describeError(cause);
+  } finally {
+    running.value = null;
+  }
+}
+
+const base = computed(() => `/api/graphs/${graphId.value}`);
+
+function runTraversal(algorithm: TraversalAlgorithm) {
+  const start = selectedNode.value;
+  if (start === null) return;
+  return run(algorithm, async () => ({
+    kind: 'traversal',
+    data: await api.post<TraversalAnalysis>(`${base.value}/traverse`, { algorithm, start }),
+  }));
+}
+const runTopological = () =>
+  run('topological', async () => ({
+    kind: 'topological',
+    data: await api.post<TopologicalSortAnalysis>(`${base.value}/topological-sort`),
+  }));
+const runCycles = () =>
+  run('cycles', async () => ({
+    kind: 'cycles',
+    data: await api.post<CycleAnalysis>(`${base.value}/cycles`),
+  }));
+const runCritical = () =>
+  run('critical', async () => ({
+    kind: 'critical',
+    data: await api.post<CriticalPathAnalysis>(`${base.value}/critical-path`),
+  }));
+
+/** What the canvas should emphasise, taken from the API result as-is. */
+const highlight = computed<GraphHighlight | null>(() => {
+  const current = result.value;
+  if (current === null || draft.dirty.value) return null;
+  if (current.kind === 'topological') {
+    return current.data.hasCycle ? { nodes: current.data.unprocessed, edges: [] } : null;
+  }
+  if (current.kind === 'cycles' && !current.data.hasCycle) return null;
+  return current.data.highlight;
+});
+
+const tone = computed(() => {
+  const kind = result.value?.kind;
+  if (kind === 'traversal') return 'info' as const;
+  if (kind === 'critical') return 'accent' as const;
+  return 'bad' as const;
+});
+
+const shorten = (ids: string[]) => ids.slice(0, LIST_LIMIT);
+
+// --- Editing -----------------------------------------------------------------
+
+const tab = ref<'analyse' | 'edit'>('analyse');
+const editError = ref<string | null>(null);
+const newNode = reactive({ id: '', duration: 1 });
+const newEdge = reactive({ from: '', to: '' });
+const durationInput = ref(0);
+
+watch(selectedNodeData, (node) => {
+  if (node !== null) durationInput.value = node.duration;
+});
+
+/** Runs a draft operation and shows its message if it was refused. */
+function edit(outcome: string | null): boolean {
+  editError.value = outcome;
+  return outcome === null;
+}
+
+function addNode() {
+  if (edit(draft.addNode(newNode.id, Number(newNode.duration)))) {
+    selectedEdge.value = null;
+    selectedNode.value = newNode.id.trim();
+    newNode.id = '';
+  }
+}
+
+function addEdge() {
+  if (edit(draft.addEdge(newEdge.from, newEdge.to))) {
+    newEdge.from = '';
+    newEdge.to = '';
+  }
+}
+
+function applyDuration() {
+  if (selectedNode.value !== null) {
+    edit(draft.setDuration(selectedNode.value, Number(durationInput.value)));
+  }
+}
+
+function removeSelectedNode() {
+  if (selectedNode.value !== null && edit(draft.removeNode(selectedNode.value))) {
+    selectedNode.value = null;
+  }
+}
+
+function removeSelectedEdge() {
+  const edge = selectedEdge.value;
+  if (edge !== null && edit(draft.removeEdge(edge.from, edge.to))) {
+    selectedEdge.value = null;
+  }
+}
+
+function discardChanges() {
+  if (!data.value) return;
+  draft.reset(data.value.version.graph);
+  selectedNode.value = null;
+  selectedEdge.value = null;
+  editError.value = null;
+}
+
+const saving = ref(false);
+const saveError = ref<string | null>(null);
+const saveIssues = ref<GraphIssueInfo[]>([]);
+
+async function saveAsNewVersion() {
+  if (!data.value) return;
+  saving.value = true;
+  saveError.value = null;
+  saveIssues.value = [];
+  try {
+    const created = await api.post<GraphVersionSummary>(
+      `/api/projects/${data.value.version.projectId}/graphs`,
+      draft.graph.value,
+    );
+    draft.dirty.value = false;
+    await navigateTo(`/graphs/${created.id}`);
+  } catch (cause) {
+    saveError.value = describeError(cause);
+    if (cause instanceof ApiError && Array.isArray(cause.details)) {
+      saveIssues.value = (cause.details as GraphIssueInfo[]).slice(0, 20);
+    }
+  } finally {
+    saving.value = false;
+  }
+}
+
+onBeforeRouteLeave(() => {
+  if (draft.dirty.value && !window.confirm('Leave without saving your changes to this graph?')) {
+    return false;
+  }
+});
+
 function downloadJson() {
   if (!data.value) return;
-  const blob = new Blob([JSON.stringify(data.value.version.graph, null, 2)], {
+  const blob = new Blob([JSON.stringify(draft.graph.value, null, 2)], {
     type: 'application/json',
   });
   const url = URL.createObjectURL(blob);
@@ -43,6 +253,9 @@ function downloadJson() {
   link.click();
   URL.revokeObjectURL(url);
 }
+
+const inputClass =
+  'h-8 w-full rounded-md border border-line-strong bg-canvas px-2.5 text-xs placeholder:text-ink-faint';
 </script>
 
 <template>
@@ -69,7 +282,8 @@ function downloadJson() {
           <span>v{{ data.version.version }}</span>
         </template>
         <template #actions>
-          <UiBadge :tone="data.statistics.isAcyclic ? 'ok' : 'bad'">
+          <UiBadge v-if="draft.dirty.value" tone="warn">unsaved changes</UiBadge>
+          <UiBadge v-else :tone="data.statistics.isAcyclic ? 'ok' : 'bad'">
             {{ data.statistics.isAcyclic ? 'acyclic' : 'contains cycles' }}
           </UiBadge>
           <UiButton @click="downloadJson">Export JSON</UiButton>
@@ -93,54 +307,348 @@ function downloadJson() {
               : 'Longest dependency chain, in edges'
           "
         />
-        <UiStat
-          label="Sources"
-          :value="formatCount(data.statistics.sourceCount)"
-          hint="Tasks without prerequisites"
-        />
-        <UiStat
-          label="Sinks"
-          :value="formatCount(data.statistics.sinkCount)"
-          hint="Tasks nothing depends on"
-        />
-        <UiStat
-          label="Circular dependency groups"
-          :value="formatCount(data.statistics.cyclicComponentCount)"
-          :tone="data.statistics.cyclicComponentCount > 0 ? 'bad' : 'ok'"
-        />
-        <UiStat label="Created" :value="formatDateTime(data.version.createdAt)" />
       </div>
+      <p v-if="draft.dirty.value" class="mt-2 text-xs text-ink-faint">
+        These figures describe the saved version {{ data.version.version }}, not your unsaved
+        changes.
+      </p>
 
-      <UiCard
-        class="mt-6"
-        title="Tasks"
-        :description="`First ${Math.min(50, data.version.graph.nodes.length)} of ${formatCount(data.version.graph.nodes.length)} nodes, in document order.`"
-        flush
-      >
-        <p v-if="data.version.graph.nodes.length === 0" class="px-5 py-6 text-sm text-ink-muted">
-          This graph is empty.
-        </p>
-        <div v-else class="overflow-x-auto">
-          <table class="w-full text-left text-sm">
-            <thead class="text-xs text-ink-faint">
-              <tr class="border-b border-line">
-                <th class="px-5 py-2.5 font-medium">Id</th>
-                <th class="px-5 py-2.5 text-right font-medium">Duration</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="node in data.version.graph.nodes.slice(0, 50)"
-                :key="node.id"
-                class="border-b border-line last:border-b-0"
-              >
-                <td class="px-5 py-2 font-mono text-xs">{{ node.id }}</td>
-                <td class="tabular px-5 py-2 text-right">{{ formatDecimal(node.duration) }}</td>
-              </tr>
-            </tbody>
-          </table>
+      <div class="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
+        <!-- Graph view -->
+        <div class="min-w-0">
+          <ClientOnly v-if="canRender">
+            <GraphCanvas
+              :graph="draft.graph.value"
+              :highlight="highlight"
+              :tone="tone"
+              :selected-node="selectedNode"
+              :selected-edge="selectedEdge"
+              :arrangement="data.statistics.isAcyclic ? 'layered' : 'circle'"
+              @select-node="selectedNode = $event"
+              @select-edge="selectedEdge = $event"
+            />
+          </ClientOnly>
+          <UiNotice v-else tone="info" title="This graph is large">
+            <p>
+              Drawing {{ formatCount(draft.nodes.value.length) }} nodes is slow and hard to read.
+              Analysis works without the picture.
+            </p>
+            <UiButton class="mt-3" size="sm" @click="renderLarge = true">Draw it anyway</UiButton>
+          </UiNotice>
         </div>
-      </UiCard>
+
+        <!-- Side panel -->
+        <div class="space-y-4">
+          <div class="flex gap-1 rounded-lg border border-line bg-surface p-1" role="tablist">
+            <button
+              v-for="option in ['analyse', 'edit'] as const"
+              :key="option"
+              type="button"
+              role="tab"
+              :aria-selected="tab === option"
+              class="h-8 flex-1 rounded-md text-xs font-medium capitalize transition-colors"
+              :class="tab === option ? 'bg-raised text-ink' : 'text-ink-muted hover:text-ink'"
+              @click="tab = option"
+            >
+              {{ option }}
+            </button>
+          </div>
+
+          <UiCard title="Selection">
+            <p v-if="selectedNodeData" class="text-sm">
+              Node <code class="font-mono text-accent">{{ selectedNodeData.id }}</code>
+              <span class="text-ink-muted"> · duration {{ selectedNodeData.duration }}</span>
+            </p>
+            <p v-else-if="selectedEdge" class="text-sm">
+              Edge
+              <code class="font-mono text-accent"
+                >{{ selectedEdge.from }} → {{ selectedEdge.to }}</code
+              >
+            </p>
+            <p v-else class="text-sm text-ink-muted">Click a node or an edge in the graph.</p>
+          </UiCard>
+
+          <!-- Analyse -->
+          <template v-if="tab === 'analyse'">
+            <UiCard
+              title="Run an algorithm"
+              description="Computed by the API on the saved version."
+            >
+              <UiNotice v-if="draft.dirty.value" tone="warn">
+                Save your changes as a new version to analyse them.
+              </UiNotice>
+              <div v-else class="grid grid-cols-2 gap-2">
+                <UiButton
+                  size="sm"
+                  :disabled="selectedNode === null"
+                  :loading="running === 'bfs'"
+                  @click="runTraversal('bfs')"
+                >
+                  BFS
+                </UiButton>
+                <UiButton
+                  size="sm"
+                  :disabled="selectedNode === null"
+                  :loading="running === 'dfs'"
+                  @click="runTraversal('dfs')"
+                >
+                  DFS
+                </UiButton>
+                <UiButton size="sm" :loading="running === 'topological'" @click="runTopological">
+                  Topological sort
+                </UiButton>
+                <UiButton size="sm" :loading="running === 'cycles'" @click="runCycles">
+                  Find cycles
+                </UiButton>
+                <UiButton
+                  class="col-span-2"
+                  size="sm"
+                  variant="primary"
+                  :loading="running === 'critical'"
+                  @click="runCritical"
+                >
+                  Critical path
+                </UiButton>
+                <p v-if="selectedNode === null" class="col-span-2 text-xs text-ink-faint">
+                  Select a node to use it as the start of a BFS or DFS.
+                </p>
+              </div>
+            </UiCard>
+
+            <UiNotice v-if="analysisError" tone="bad" title="Analysis failed">
+              {{ analysisError }}
+            </UiNotice>
+
+            <UiCard v-if="result && !draft.dirty.value" title="Result">
+              <template #actions>
+                <UiButton size="sm" variant="ghost" @click="clearResult">Clear</UiButton>
+              </template>
+
+              <div v-if="result.kind === 'traversal'" class="space-y-2 text-sm">
+                <p>
+                  <span class="uppercase">{{ result.data.algorithm }}</span> from
+                  <code class="font-mono text-info">{{ result.data.start }}</code> reached
+                  {{ formatCount(result.data.order.length) }} of
+                  {{ formatCount(data.statistics.nodeCount) }} nodes.
+                </p>
+                <p class="text-xs text-ink-muted">Visiting order</p>
+                <p class="font-mono text-xs leading-5 break-words">
+                  {{ shorten(result.data.order).join(' → ') }}
+                  <span v-if="result.data.order.length > LIST_LIMIT" class="text-ink-faint">
+                    … +{{ result.data.order.length - LIST_LIMIT }} more
+                  </span>
+                </p>
+              </div>
+
+              <div v-else-if="result.kind === 'topological'" class="space-y-2 text-sm">
+                <p v-if="result.data.hasCycle" class="text-bad">
+                  No complete order exists: {{ formatCount(result.data.unprocessed.length) }} nodes
+                  are blocked by a circular dependency (highlighted).
+                </p>
+                <p v-else class="text-ok">A valid execution order exists.</p>
+                <p class="text-xs text-ink-muted">
+                  Order ({{ formatCount(result.data.order.length) }} nodes)
+                </p>
+                <p class="font-mono text-xs leading-5 break-words">
+                  {{ shorten(result.data.order).join(' → ') || '—' }}
+                  <span v-if="result.data.order.length > LIST_LIMIT" class="text-ink-faint">
+                    … +{{ result.data.order.length - LIST_LIMIT }} more
+                  </span>
+                </p>
+              </div>
+
+              <div v-else-if="result.kind === 'cycles'" class="space-y-2 text-sm">
+                <p v-if="!result.data.hasCycle" class="text-ok">No circular dependencies.</p>
+                <template v-else>
+                  <p class="text-bad">
+                    {{ formatCount(result.data.cyclicComponents.length) }} circular dependency
+                    group(s) found.
+                  </p>
+                  <p class="text-xs text-ink-muted">Example cycle</p>
+                  <p class="font-mono text-xs leading-5 break-words">
+                    {{ (result.data.cycle ?? []).join(' → ') }}
+                  </p>
+                  <p class="text-xs text-ink-muted">Groups</p>
+                  <ul class="space-y-1 font-mono text-xs">
+                    <li
+                      v-for="(component, index) in result.data.cyclicComponents.slice(0, 10)"
+                      :key="index"
+                      class="break-words"
+                    >
+                      {{ shorten(component).join(', ') }}
+                    </li>
+                  </ul>
+                </template>
+              </div>
+
+              <div v-else class="space-y-2 text-sm">
+                <p>
+                  Minimum completion time:
+                  <span class="tabular font-semibold text-accent">
+                    {{ formatDecimal(result.data.projectDuration) }}
+                  </span>
+                </p>
+                <p class="text-xs text-ink-muted">Critical path</p>
+                <p class="font-mono text-xs leading-5 break-words">
+                  {{ result.data.criticalPath.join(' → ') || '—' }}
+                </p>
+                <p class="text-xs text-ink-muted">
+                  {{ formatCount(result.data.criticalTasks.length) }} task(s) have no slack.
+                </p>
+                <div class="max-h-64 overflow-auto rounded-md border border-line">
+                  <table class="w-full text-left text-xs">
+                    <thead class="sticky top-0 bg-surface text-ink-faint">
+                      <tr>
+                        <th class="px-2 py-1.5 font-medium">Task</th>
+                        <th class="px-2 py-1.5 text-right font-medium">Start</th>
+                        <th class="px-2 py-1.5 text-right font-medium">Finish</th>
+                        <th class="px-2 py-1.5 text-right font-medium">Slack</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr
+                        v-for="task in result.data.tasks.slice(0, 200)"
+                        :key="task.id"
+                        class="border-t border-line"
+                        :class="{ 'text-accent': task.isCritical }"
+                      >
+                        <td class="px-2 py-1 font-mono">{{ task.id }}</td>
+                        <td class="tabular px-2 py-1 text-right">
+                          {{ formatDecimal(task.earliestStart) }}
+                        </td>
+                        <td class="tabular px-2 py-1 text-right">
+                          {{ formatDecimal(task.earliestFinish) }}
+                        </td>
+                        <td class="tabular px-2 py-1 text-right">
+                          {{ formatDecimal(task.slack) }}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p v-if="result.data.tasks.length > 200" class="text-xs text-ink-faint">
+                  Showing the first 200 of {{ formatCount(result.data.tasks.length) }} tasks.
+                </p>
+              </div>
+            </UiCard>
+          </template>
+
+          <!-- Edit -->
+          <template v-else>
+            <UiCard
+              title="Edit the graph"
+              description="Changes stay in your browser until you save them as a new version."
+            >
+              <div class="space-y-5">
+                <form class="space-y-2" @submit.prevent="addNode">
+                  <p class="text-xs font-medium text-ink-muted">Add a node</p>
+                  <div class="grid grid-cols-[1fr_5rem] gap-2">
+                    <input
+                      v-model="newNode.id"
+                      :class="inputClass"
+                      placeholder="Node id"
+                      aria-label="New node id"
+                    />
+                    <input
+                      v-model="newNode.duration"
+                      :class="inputClass"
+                      type="number"
+                      min="0"
+                      step="any"
+                      aria-label="New node duration"
+                    />
+                  </div>
+                  <UiButton size="sm" type="submit">Add node</UiButton>
+                </form>
+
+                <form class="space-y-2" @submit.prevent="addEdge">
+                  <p class="text-xs font-medium text-ink-muted">Add a dependency</p>
+                  <div class="grid grid-cols-2 gap-2">
+                    <input
+                      v-model="newEdge.from"
+                      :class="inputClass"
+                      placeholder="From (first)"
+                      aria-label="Edge source node id"
+                    />
+                    <input
+                      v-model="newEdge.to"
+                      :class="inputClass"
+                      placeholder="To (after)"
+                      aria-label="Edge target node id"
+                    />
+                  </div>
+                  <UiButton size="sm" type="submit">Add edge</UiButton>
+                </form>
+
+                <form v-if="selectedNodeData" class="space-y-2" @submit.prevent="applyDuration">
+                  <p class="text-xs font-medium text-ink-muted">
+                    Selected node
+                    <code class="font-mono text-accent">{{ selectedNodeData.id }}</code>
+                  </p>
+                  <div class="grid grid-cols-[1fr_auto] gap-2">
+                    <input
+                      v-model="durationInput"
+                      :class="inputClass"
+                      type="number"
+                      min="0"
+                      step="any"
+                      aria-label="Duration of the selected node"
+                    />
+                    <UiButton size="sm" type="submit">Set duration</UiButton>
+                  </div>
+                  <UiButton size="sm" variant="danger" @click="removeSelectedNode">
+                    Remove node and its edges
+                  </UiButton>
+                </form>
+
+                <div v-else-if="selectedEdge" class="space-y-2">
+                  <p class="text-xs font-medium text-ink-muted">Selected edge</p>
+                  <UiButton size="sm" variant="danger" @click="removeSelectedEdge">
+                    Remove {{ selectedEdge.from }} → {{ selectedEdge.to }}
+                  </UiButton>
+                </div>
+
+                <p v-if="editError" class="text-xs text-bad" role="alert">{{ editError }}</p>
+              </div>
+            </UiCard>
+
+            <UiCard title="Save">
+              <p class="text-xs text-ink-muted">
+                {{ formatCount(draft.nodes.value.length) }} nodes ·
+                {{ formatCount(draft.edges.value.length) }} edges in the draft. Version
+                {{ data.version.version }} stays unchanged.
+              </p>
+              <UiNotice v-if="saveError" class="mt-3" tone="bad" :title="saveError">
+                <ul v-if="saveIssues.length > 0" class="space-y-1 text-xs">
+                  <li v-for="(issue, index) in saveIssues" :key="index">
+                    <code class="font-mono text-ink">{{ issue.path }}</code> — {{ issue.message }}
+                  </li>
+                </ul>
+                <p v-else class="text-xs">Nothing was saved.</p>
+              </UiNotice>
+              <div class="mt-3 flex gap-2">
+                <UiButton
+                  variant="primary"
+                  size="sm"
+                  :disabled="!draft.dirty.value"
+                  :loading="saving"
+                  @click="saveAsNewVersion"
+                >
+                  Save as new version
+                </UiButton>
+                <UiButton
+                  size="sm"
+                  variant="ghost"
+                  :disabled="!draft.dirty.value"
+                  @click="discardChanges"
+                >
+                  Discard
+                </UiButton>
+              </div>
+            </UiCard>
+          </template>
+        </div>
+      </div>
     </template>
   </div>
 </template>
