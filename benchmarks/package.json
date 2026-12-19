@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "generate:datasets": "tsx scripts/generate-datasets.ts",
+    "benchmark": "tsx scripts/run-benchmarks.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

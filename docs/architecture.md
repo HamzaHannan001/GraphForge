@@ -31,15 +31,15 @@ scale and they are explicitly out of scope.
 
 The repository is a pnpm workspace.
 
-| Path                  | Package                  | Responsibility                                                |
-| --------------------- | ------------------------ | ------------------------------------------------------------- |
-| `apps/web`            | `@graphforge/web`        | Nuxt 3 / Vue 3 user interface                                 |
-| `apps/api`            | `@graphforge/api`        | Fastify REST API: HTTP, validation, persistence               |
-| `packages/algorithms` | `@graphforge/algorithms` | All graph and scheduling algorithms, written by hand          |
-| `packages/shared`     | `@graphforge/shared`     | Zod schemas, inferred types and constants shared by both apps |
-| `benchmarks/`         | `@graphforge/benchmarks` | Seeded graph generators (done); benchmark runners _(planned)_ |
-| `datasets/`           | -                        | Generated, reproducible sample graphs                         |
-| `docs/`               | -                        | Technical documentation                                       |
+| Path                  | Package                  | Responsibility                                                                   |
+| --------------------- | ------------------------ | -------------------------------------------------------------------------------- |
+| `apps/web`            | `@graphforge/web`        | Nuxt 3 / Vue 3 user interface                                                    |
+| `apps/api`            | `@graphforge/api`        | Fastify REST API: HTTP, validation, persistence                                  |
+| `packages/algorithms` | `@graphforge/algorithms` | All graph and scheduling algorithms, written by hand                             |
+| `packages/shared`     | `@graphforge/shared`     | Zod schemas, inferred types and constants shared by both apps                    |
+| `benchmarks/`         | `@graphforge/benchmarks` | Seeded graph generators and the benchmark runner; see `benchmark-methodology.md` |
+| `datasets/`           | -                        | Generated, reproducible sample graphs                                            |
+| `docs/`               | -                        | Technical documentation                                                          |
 
 ### Dependency rules
 

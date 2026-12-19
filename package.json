@@ -17,6 +17,7 @@
     "db:migrate": "pnpm --filter @graphforge/api db:migrate",
     "build": "pnpm -r build",
     "generate:datasets": "pnpm --filter @graphforge/benchmarks generate:datasets",
+    "benchmark": "pnpm --filter @graphforge/benchmarks benchmark",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
