@@ -199,3 +199,26 @@ every vertex must be assigned to a component, so every vertex and edge is always
   on small graphs.
 - Kosaraju's algorithm is also O(V + E) but needs two full depth-first searches and the reversed
   graph. Tarjan's needs one search and no reversed graph.
+
+## 7. Critical path analysis
+
+`criticalPathAnalysis`: **O(V + E) time, O(V) auxiliary space.**
+
+- Topological sort (Kahn): O(V + E).
+- Forward pass: each vertex once, each outgoing edge once: O(V + E).
+- Backward pass: the same in reverse: O(V + E).
+- Building the per-task table: O(V).
+- Tracing the critical path: each step reads one vertex's neighbour list and the path visits a
+  vertex at most once, so at most O(V + E).
+- Auxiliary space: four timing maps, the prerequisite set and the result table, each O(V).
+
+Best, average and worst case are all Theta(V + E): both passes always visit everything. A cyclic
+graph is rejected after the topological sort, which is itself Theta(V + E).
+
+For comparison, enumerating every path and taking the longest (the brute-force oracle used in
+the tests) is exponential in the worst case, because a DAG can contain exponentially many paths.
+
+## Dependency depth analysis
+
+`dependencyDepth`: **O(V + E) time, O(V) auxiliary space** - one topological sort plus one pass
+in which each vertex and edge is handled once. Theta(V + E) in every case.

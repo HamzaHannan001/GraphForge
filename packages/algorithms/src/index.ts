@@ -11,6 +11,12 @@ export { isValidTopologicalOrder } from './sorting/verify';
 export { detectCycle, type CycleDetectionResult } from './cycle-detection/detect-cycle';
 export { tarjanScc, type SccResult } from './scc/tarjan';
 export {
+  criticalPathAnalysis,
+  type CriticalPathResult,
+  type TaskTiming,
+} from './optimization/critical-path';
+export { dependencyDepth, type DependencyDepthResult } from './optimization/dependency-depth';
+export {
   buildGraph,
   validateGraphData,
   type GraphIssue,

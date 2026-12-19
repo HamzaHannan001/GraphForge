@@ -5,7 +5,8 @@ export type GraphErrorCode =
   | 'VERTEX_NOT_FOUND'
   | 'DUPLICATE_EDGE'
   | 'EDGE_NOT_FOUND'
-  | 'INVALID_GRAPH';
+  | 'INVALID_GRAPH'
+  | 'CYCLE_DETECTED';
 
 /**
  * Error thrown by the graph engine. `code` is stable and machine-readable so

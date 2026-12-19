@@ -4,18 +4,18 @@ All algorithms live in `packages/algorithms`, are written by hand in TypeScript 
 third-party graph library. This document grows with the implementation; it describes only what
 exists in the code today.
 
-| #   | Algorithm                              | Status      | Source                                |
-| --- | -------------------------------------- | ----------- | ------------------------------------- |
-| 1   | Graph representation (adjacency list)  | Implemented | `src/graph/graph.ts`                  |
-| -   | Graph validation                       | Implemented | `src/graph/validation.ts`             |
-| 2   | Breadth-first search                   | Implemented | `src/traversal/bfs.ts`                |
-| 3   | Depth-first search                     | Implemented | `src/traversal/dfs.ts`                |
-| 4   | Topological sorting (Kahn, DFS)        | Implemented | `src/sorting/`                        |
-| 5   | Cycle detection (DFS)                  | Implemented | `src/cycle-detection/detect-cycle.ts` |
-| 6   | Strongly connected components (Tarjan) | Implemented | `src/scc/tarjan.ts`                   |
-| 7   | Critical path analysis                 | Planned     | `src/optimization/`                   |
-| 8   | Parallel scheduling (FIFO, CPF, LPT)   | Planned     | `src/scheduling/`                     |
-| 9   | Incremental rebuild                    | Planned     | `src/optimization/`                   |
+| #   | Algorithm                                | Status      | Source                                |
+| --- | ---------------------------------------- | ----------- | ------------------------------------- |
+| 1   | Graph representation (adjacency list)    | Implemented | `src/graph/graph.ts`                  |
+| -   | Graph validation                         | Implemented | `src/graph/validation.ts`             |
+| 2   | Breadth-first search                     | Implemented | `src/traversal/bfs.ts`                |
+| 3   | Depth-first search                       | Implemented | `src/traversal/dfs.ts`                |
+| 4   | Topological sorting (Kahn, DFS)          | Implemented | `src/sorting/`                        |
+| 5   | Cycle detection (DFS)                    | Implemented | `src/cycle-detection/detect-cycle.ts` |
+| 6   | Strongly connected components (Tarjan)   | Implemented | `src/scc/tarjan.ts`                   |
+| 7   | Critical path analysis, dependency depth | Implemented | `src/optimization/`                   |
+| 8   | Parallel scheduling (FIFO, CPF, LPT)     | Planned     | `src/scheduling/`                     |
+| 9   | Incremental rebuild                      | Planned     | `src/optimization/`                   |
 
 ## Edge convention
 
@@ -458,6 +458,101 @@ everything it can reach, so this comes for free.
   passed up to the frame below it.
 - A single-vertex component is cyclic only if the vertex has an edge to itself, which is checked
   with one O(1) `hasEdge` call per component.
+
+## 7. Critical path analysis
+
+Source: `src/optimization/critical-path.ts`.
+
+### Purpose
+
+Answer "how long does the whole project take at best, and which tasks decide that?" under the
+model: a task may start as soon as all its prerequisites have finished, and any number of tasks
+can run at once (unlimited workers).
+
+### Quantities
+
+| Symbol | Name            | Meaning                                                      |
+| ------ | --------------- | ------------------------------------------------------------ |
+| ES     | Earliest start  | Earliest time the task can begin                             |
+| EF     | Earliest finish | ES + duration                                                |
+| LF     | Latest finish   | Latest time it can finish without delaying the project       |
+| LS     | Latest start    | LF - duration                                                |
+| Slack  |                 | LS - ES: how far the task can slip without delaying anything |
+
+A task with zero slack is **critical**. The **critical path** is a longest chain of dependent
+tasks; its durations add up to the project duration.
+
+### How it works
+
+1. Topologically sort the graph (Kahn). A cyclic graph has no schedule and is rejected with
+   `CYCLE_DETECTED`.
+2. **Forward pass**, in topological order:
+   `ES(v) = max EF(u)` over prerequisites `u` (0 if none), `EF(v) = ES(v) + duration(v)`.
+   The project duration is the largest EF.
+3. **Backward pass**, in reverse topological order:
+   `LF(v) = min LS(w)` over dependents `w` (project duration if none), `LS(v) = LF(v) - duration(v)`.
+4. `Slack(v) = LS(v) - ES(v)`.
+5. Trace one critical path: start at a critical task with no prerequisites and repeatedly move to
+   a critical dependent that starts exactly when the current task finishes.
+
+### Why it is dynamic programming
+
+`ES(v)` is the length of the longest path that ends just before `v`. That path must arrive
+through one of `v`'s prerequisites and must itself be a longest path to that prerequisite
+(optimal substructure). Topological order guarantees every prerequisite's value is final before
+it is used, so each sub-problem is solved exactly once. Finding a longest path is NP-hard in
+general graphs; it is linear here only because the graph has no cycles.
+
+### Worked example
+
+```
+A(3) -> C(4) -> E(3)
+B(2) -> C
+A    -> D(2) -> E
+```
+
+| Task | Duration | ES  | EF  | LS  | LF  | Slack | Critical |
+| ---- | -------- | --- | --- | --- | --- | ----- | -------- |
+| A    | 3        | 0   | 3   | 0   | 3   | 0     | yes      |
+| B    | 2        | 0   | 2   | 1   | 3   | 1     |          |
+| C    | 4        | 3   | 7   | 3   | 7   | 0     | yes      |
+| D    | 2        | 3   | 5   | 5   | 7   | 2     |          |
+| E    | 3        | 7   | 10  | 7   | 10  | 0     | yes      |
+
+Project duration 10, critical path `A -> C -> E`. `B` can start up to 1 unit late and `D` up to
+2 units late without affecting the finish time. This table is one of the hand-calculated
+examples in the test suite.
+
+### Details
+
+- **Ties.** Several paths can be equally long (the specification's example graph has two paths
+  of length 23). Then every task on any of them is critical, and one path is returned
+  (first in topological / insertion order).
+- **Why the trace in step 5 never gets stuck.** If a critical task `v` finishes before the
+  project end, then `LF(v) = EF(v)` equals `LS(w)` for some dependent `w`. Since
+  `ES(w) >= EF(v)` and `LS(w) >= ES(w)`, it follows that `ES(w) = LS(w) = EF(v)`: `w` is
+  critical and starts exactly when `v` finishes.
+- **Floating point.** Fractional durations accumulate rounding error (`0.1 + 0.2 + 0.3` is not
+  exactly `0.6`), so "zero slack" is decided with a relative tolerance of 1e-9.
+- **Meaning with limited workers.** The project duration computed here is a _lower bound_ for
+  any schedule: no number of workers can beat the critical path.
+
+## Dependency depth analysis
+
+Source: `src/optimization/dependency-depth.ts`.
+
+`depth(v)` is the number of edges on the longest chain of prerequisites leading to `v` (0 for a
+task with none): `depth(v) = 1 + max depth(u)` over prerequisites `u`. It is computed exactly
+like the forward pass above with every edge counted as 1 instead of a duration.
+
+The result also groups tasks into `levels`: all tasks in one level are independent of each other
+and all their prerequisites are in earlier levels, so level `d` is the `d`-th wave of tasks that
+could run together. `maxDepth` and `averageDepth` summarise how deep a project's dependency
+structure is.
+
+Depth is not the same as a BFS level: BFS gives the _shortest_ distance from a start vertex,
+depth the _longest_ chain of prerequisites. For `A -> B -> C` plus `A -> C`, the BFS level of
+`C` is 1 but its depth is 2, because `C` still has to wait for `B`.
 
 ## Result types for visualisation
 
