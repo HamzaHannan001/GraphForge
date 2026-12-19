@@ -1,7 +1,7 @@
 import { GraphError } from '../graph/errors';
 import { Graph } from '../graph/graph';
 import type { VertexId } from '../graph/types';
-import { simulateSchedule, type SimulationResult } from '../scheduling/simulation';
+import { isClearlyLess, simulateSchedule, type SimulationResult } from '../scheduling/simulation';
 import type { ScheduleOptions } from '../scheduling/types';
 import { topologicalSortKahn } from '../sorting/kahn';
 import { Queue } from '../traversal/queue';
@@ -161,7 +161,14 @@ export function incrementalRebuild(
   const incremental = simulateSchedule(subgraph, options);
   const rebuildOrder = topologicalSortKahn(subgraph).order;
 
-  const timeSaved = full.metrics.makespan - incremental.metrics.makespan;
+  // The two schedules sum durations in different orders, so equal figures can
+  // differ in the last bit. A difference that small is reported as none.
+  const fullTime = full.metrics.makespan;
+  const incrementalTime = incremental.metrics.makespan;
+  const timeSaved =
+    isClearlyLess(incrementalTime, fullTime) || isClearlyLess(fullTime, incrementalTime)
+      ? fullTime - incrementalTime
+      : 0;
   return {
     impact,
     rebuildOrder,
@@ -169,7 +176,10 @@ export function incrementalRebuild(
     incremental,
     savings: {
       tasksSkipped: impact.unaffected.length,
-      workSaved: full.metrics.totalWork - incremental.metrics.totalWork,
+      // The rebuilt tasks are a subset of all tasks, so this cannot be negative.
+      workSaved: isClearlyLess(incremental.metrics.totalWork, full.metrics.totalWork)
+        ? full.metrics.totalWork - incremental.metrics.totalWork
+        : 0,
       timeSaved,
       timeSavedFraction: full.metrics.makespan > 0 ? timeSaved / full.metrics.makespan : 0,
     },

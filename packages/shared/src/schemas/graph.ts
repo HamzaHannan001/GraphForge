@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isStorableJson, isStorableText, UNSTORABLE_TEXT_MESSAGE } from './text';
 
 /**
  * Shape of the graph JSON that users import/export (see spec, Module 1).
@@ -14,14 +15,29 @@ import { z } from 'zod';
  */
 export const MAX_NODE_ID_LENGTH = 200;
 
+/**
+ * Largest duration of one task. Keeps every sum of durations far inside the
+ * range where numbers are exact: without a limit, two tasks of 1e308 add up
+ * to Infinity, which JSON cannot represent.
+ */
+export const MAX_DURATION = 1_000_000_000;
+
 export const graphNodeInputSchema = z.object({
   id: z
     .string()
     .trim()
     .min(1, 'Node id must not be empty')
-    .max(MAX_NODE_ID_LENGTH, `Node id must be at most ${MAX_NODE_ID_LENGTH} characters`),
-  duration: z.number().finite().nonnegative('Duration must be zero or greater'),
-  metadata: z.record(z.string(), z.unknown()).optional(),
+    .max(MAX_NODE_ID_LENGTH, `Node id must be at most ${MAX_NODE_ID_LENGTH} characters`)
+    .refine(isStorableText, `Node id ${UNSTORABLE_TEXT_MESSAGE}`),
+  duration: z
+    .number()
+    .finite()
+    .nonnegative('Duration must be zero or greater')
+    .max(MAX_DURATION, 'Duration must be at most 1,000,000,000'),
+  metadata: z
+    .record(z.string(), z.unknown())
+    .refine(isStorableJson, `Metadata ${UNSTORABLE_TEXT_MESSAGE}`)
+    .optional(),
 });
 
 /** Edge `from -> to`: `from` must finish before `to` can begin. */

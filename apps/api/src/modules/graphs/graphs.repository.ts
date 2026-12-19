@@ -4,19 +4,13 @@ import type {
   GraphVersionDetail,
   GraphVersionSummary,
 } from '@graphforge/shared';
-import { asc, count, eq, inArray, max } from 'drizzle-orm';
+import { asc, count, eq, inArray, max, sql } from 'drizzle-orm';
 import type { Database } from '../../db/client';
 import { graphEdges, graphNodes, graphVersions, projects } from '../../db/schema';
 
-/** Rows per INSERT statement; keeps each statement well under PostgreSQL's parameter limit. */
-const INSERT_CHUNK_SIZE = 1000;
-
-function chunks<T>(items: readonly T[], size: number): T[][] {
-  const result: T[][] = [];
-  for (let i = 0; i < items.length; i += size) {
-    result.push(items.slice(i, i + size));
-  }
-  return result;
+/** Rows of a raw query; node-postgres and PGlite both return them as `rows`. */
+function rowsOf<T>(result: unknown): T[] {
+  return (result as { rows: T[] }).rows;
 }
 
 /**
@@ -57,34 +51,40 @@ export async function createGraphVersion(
     const [created] = await tx.insert(graphVersions).values({ projectId, version }).returning();
     const versionId = created!.id;
 
-    // Insert nodes, remembering the database id generated for each node name.
-    const nodeIdByName = new Map<string, string>();
+    // Nodes and edges are each written with ONE statement that takes the rows
+    // as a single JSON parameter and expands it inside PostgreSQL. Compared
+    // with multi-row VALUES lists (thousands of bound parameters per
+    // statement) this is several times faster for large graphs, and it has no
+    // parameter-count limit to work around.
     const nodeRows = graph.nodes.map((node, position) => ({
-      graphVersionId: versionId,
       name: node.id,
       duration: node.duration,
       metadata: node.metadata ?? null,
       position,
     }));
-    for (const batch of chunks(nodeRows, INSERT_CHUNK_SIZE)) {
-      const inserted = await tx
-        .insert(graphNodes)
-        .values(batch)
-        .returning({ id: graphNodes.id, name: graphNodes.name });
-      for (const row of inserted) {
-        nodeIdByName.set(row.name, row.id);
-      }
+    const insertedNodes = await tx.execute(sql`
+      insert into ${graphNodes} (graph_version_id, name, duration, metadata, position)
+      select ${versionId}::uuid, x.name, x.duration, x.metadata, x.position
+      from jsonb_to_recordset(${JSON.stringify(nodeRows)}::jsonb)
+        as x(name text, duration double precision, metadata jsonb, position integer)
+      returning id, name
+    `);
+    const nodeIdByName = new Map<string, string>();
+    for (const row of rowsOf<{ id: string; name: string }>(insertedNodes)) {
+      nodeIdByName.set(row.name, row.id);
     }
 
     const edgeRows = graph.edges.map((edge, position) => ({
-      graphVersionId: versionId,
-      sourceId: nodeIdByName.get(edge.from)!,
-      targetId: nodeIdByName.get(edge.to)!,
+      source: nodeIdByName.get(edge.from)!,
+      target: nodeIdByName.get(edge.to)!,
       position,
     }));
-    for (const batch of chunks(edgeRows, INSERT_CHUNK_SIZE)) {
-      await tx.insert(graphEdges).values(batch);
-    }
+    await tx.execute(sql`
+      insert into ${graphEdges} (graph_version_id, source_id, target_id, position)
+      select ${versionId}::uuid, x.source, x.target, x.position
+      from jsonb_to_recordset(${JSON.stringify(edgeRows)}::jsonb)
+        as x(source uuid, target uuid, position integer)
+    `);
 
     return {
       id: versionId,

@@ -401,6 +401,10 @@ describe('CSV export', () => {
     for (const value of [null, 'text', {}, { schemaVersion: 2, rows: [] }, { schemaVersion: 1 }]) {
       expect(isBenchmarkReport(value)).toBe(false);
     }
+    // Right outer shape, but nothing to render: these crashed the report writer.
+    const lists = { schemaVersion: 1, rows: [], scheduling: [], skipped: [] };
+    expect(isBenchmarkReport({ ...lists, environment: null, settings: null })).toBe(false);
+    expect(isBenchmarkReport({ ...lists, environment: {}, settings: {} })).toBe(false);
   });
 });
 

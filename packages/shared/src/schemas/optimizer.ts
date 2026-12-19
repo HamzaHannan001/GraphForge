@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_DURATION } from './graph';
 
 /** Largest worker count the API will simulate. */
 export const MAX_WORKERS = 64;
@@ -69,7 +70,7 @@ export const whatIfRequestSchema = z.object({
           duration: z
             .number()
             .min(0, 'Duration must not be negative')
-            .max(1_000_000_000, 'Duration is too large'),
+            .max(MAX_DURATION, 'Duration must be at most 1,000,000,000'),
         }),
       )
       .max(10_000, 'Too many duration changes')

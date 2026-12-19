@@ -2,7 +2,7 @@ import { GraphError } from '../graph/errors';
 import { Graph } from '../graph/graph';
 import type { VertexId } from '../graph/types';
 import { criticalPathAnalysis } from '../optimization/critical-path';
-import { simulateSchedule, type SimulationResult } from '../scheduling/simulation';
+import { differenceOf, simulateSchedule, type SimulationResult } from '../scheduling/simulation';
 import type { ScheduleOptions } from '../scheduling/types';
 
 /** A build configuration to try: workers, strategy and, optionally, changed task durations. */
@@ -126,8 +126,8 @@ export function whatIf(graph: Graph, baseline: ScheduleOptions, scenario: Scenar
     if (old.duration !== now.duration) changedDurations.push(id);
     if (
       old.duration !== now.duration ||
-      old.start !== now.start ||
-      old.finish !== now.finish ||
+      differenceOf(old.start, now.start) !== 0 ||
+      differenceOf(old.finish, now.finish) !== 0 ||
       old.worker !== now.worker
     ) {
       differences.push({
@@ -140,7 +140,7 @@ export function whatIf(graph: Graph, baseline: ScheduleOptions, scenario: Scenar
         finishAfter: now.finish,
         workerBefore: old.worker,
         workerAfter: now.worker,
-        finishShift: now.finish - old.finish,
+        finishShift: differenceOf(old.finish, now.finish),
       });
     }
   }
@@ -151,13 +151,15 @@ export function whatIf(graph: Graph, baseline: ScheduleOptions, scenario: Scenar
     baseline: before,
     modified: after,
     delta: {
-      makespan: b.makespan - a.makespan,
-      makespanFraction: a.makespan > 0 ? (b.makespan - a.makespan) / a.makespan : 0,
-      totalWork: b.totalWork - a.totalWork,
-      criticalPathLength: b.criticalPathLength - a.criticalPathLength,
-      speedup: b.speedup - a.speedup,
-      utilization: b.utilization - a.utilization,
-      totalIdleTime: b.totalIdleTime - a.totalIdleTime,
+      // Equal figures summed in different orders can differ in the last bit;
+      // differenceOf reports such a difference as exactly 0.
+      makespan: differenceOf(a.makespan, b.makespan),
+      makespanFraction: a.makespan > 0 ? differenceOf(a.makespan, b.makespan) / a.makespan : 0,
+      totalWork: differenceOf(a.totalWork, b.totalWork),
+      criticalPathLength: differenceOf(a.criticalPathLength, b.criticalPathLength),
+      speedup: differenceOf(a.speedup, b.speedup),
+      utilization: differenceOf(a.utilization, b.utilization),
+      totalIdleTime: differenceOf(a.totalIdleTime, b.totalIdleTime),
     },
     criticalPath: {
       before: pathBefore,

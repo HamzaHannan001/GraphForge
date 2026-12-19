@@ -127,8 +127,16 @@ export function criticalPathAnalysis(graph: Graph): CriticalPathResult {
   }
 
   // Fractional durations accumulate floating-point error, so "zero slack"
-  // and "starts exactly when the previous task ends" use a small tolerance.
-  const tolerance = 1e-9 * Math.max(1, projectDuration);
+  // and "starts exactly when the previous task ends" use a small tolerance,
+  // relative to the size of the numbers. Whole-number durations need none:
+  // their sums are exact (up to 2^53), and a relative tolerance would be
+  // wrong for them at large scales - at a project duration of 1e9 it is a
+  // whole time unit, which made tasks with a slack of 1 look critical.
+  let exact = Number.isSafeInteger(projectDuration);
+  for (let i = 0; exact && i < order.length; i++) {
+    exact = Number.isInteger(graph.getDuration(order[i]!));
+  }
+  const tolerance = exact ? 0 : 1e-9 * Math.max(1, projectDuration);
 
   const tasks: TaskTiming[] = [];
   const timingOf = new Map<VertexId, TaskTiming>();

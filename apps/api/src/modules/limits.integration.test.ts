@@ -163,3 +163,63 @@ describe('limits over HTTP', () => {
     expect(stored.json().data.graph.nodes[0].id).toBe(longest);
   });
 });
+
+describe('input the database cannot store is refused with 400, not 500', () => {
+  let database: DatabaseConnection;
+  let app: FastifyInstance;
+  let projectId: string;
+  const NUL = String.fromCharCode(0);
+  const HALF = String.fromCharCode(0xd83d);
+
+  beforeAll(async () => {
+    database = await createTestDatabase();
+    app = await buildApp({ corsOrigin: 'http://localhost:3000', db: database.db });
+    await app.ready();
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/projects',
+      payload: { name: 'Text' },
+    });
+    projectId = created.json().data.id;
+  });
+  afterAll(async () => {
+    await app.close();
+    await database.close();
+  });
+
+  const importGraph = (node: object) =>
+    app.inject({
+      method: 'POST',
+      url: `/api/projects/${projectId}/graphs`,
+      payload: { nodes: [{ id: 'A', duration: 1, ...node }], edges: [] },
+    });
+
+  it.each([
+    [
+      'a NUL in a project name',
+      () =>
+        app.inject({ method: 'POST', url: '/api/projects', payload: { name: 'a' + NUL + 'b' } }),
+    ],
+    ['a NUL in a node id', () => importGraph({ id: 'A' + NUL })],
+    ['half an emoji as a node id', () => importGraph({ id: HALF })],
+    ['a NUL in metadata', () => importGraph({ metadata: { note: NUL } })],
+    ['half an emoji in a metadata key', () => importGraph({ metadata: { [HALF]: 1 } })],
+    ['a duration above one billion', () => importGraph({ duration: 1e308 })],
+  ])('%s', async (_name, send) => {
+    const response = await send();
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('stores ordinary Unicode and metadata unchanged', async () => {
+    const id = 'mödule 😀';
+    const metadata = { owner: 'team é', nested: { tags: ['a', 'b'], n: 1.5, none: null } };
+    const imported = await importGraph({ id, metadata });
+    expect(imported.statusCode).toBe(201);
+    const stored = await app.inject({
+      method: 'GET',
+      url: `/api/graphs/${imported.json().data.id}`,
+    });
+    expect(stored.json().data.graph.nodes).toEqual([{ id, duration: 1, metadata }]);
+  });
+});

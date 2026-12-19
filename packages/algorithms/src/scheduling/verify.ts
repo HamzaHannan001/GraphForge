@@ -18,7 +18,11 @@ import type { ScheduleResult } from './types';
  */
 export function findScheduleViolations(graph: Graph, schedule: ScheduleResult): string[] {
   const violations: string[] = [];
-  const tolerance = 1e-9 * Math.max(1, schedule.makespan);
+  // The schedule is untrusted input: a makespan of Infinity or NaN would turn
+  // the tolerance below into Infinity or NaN and switch every check off.
+  const makespanValid = Number.isFinite(schedule.makespan) && schedule.makespan >= 0;
+  if (!makespanValid) violations.push('Makespan must be a finite number >= 0');
+  const tolerance = 1e-9 * Math.max(1, makespanValid ? schedule.makespan : 0);
 
   const seen = new Set<string>();
   for (const task of schedule.tasks) {
@@ -34,7 +38,13 @@ export function findScheduleViolations(graph: Graph, schedule: ScheduleResult): 
     if (task.duration !== graph.getDuration(task.id)) {
       violations.push(`Task "${task.id}" has the wrong duration`);
     }
-    if (task.start < 0 || Math.abs(task.finish - (task.start + task.duration)) > tolerance) {
+    // Written so that NaN fails: every comparison with NaN is false.
+    const timesValid =
+      Number.isFinite(task.start) &&
+      Number.isFinite(task.finish) &&
+      task.start >= 0 &&
+      Math.abs(task.finish - (task.start + task.duration)) <= tolerance;
+    if (!timesValid) {
       violations.push(`Task "${task.id}" has inconsistent times`);
     }
   }
@@ -68,7 +78,7 @@ export function findScheduleViolations(graph: Graph, schedule: ScheduleResult): 
   }
 
   const latestFinish = schedule.tasks.reduce((latest, task) => Math.max(latest, task.finish), 0);
-  if (Math.abs(latestFinish - schedule.makespan) > tolerance) {
+  if (makespanValid && Math.abs(latestFinish - schedule.makespan) > tolerance) {
     violations.push('Makespan does not equal the latest finish time');
   }
   return violations;

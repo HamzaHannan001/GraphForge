@@ -15,7 +15,9 @@ import {
   simulateRequestSchema,
   whatIfRequestSchema,
 } from './optimizer';
+import { MAX_DURATION, graphInputSchema } from './graph';
 import { createProjectSchema, idParamSchema } from './project';
+import { isStorableJson, isStorableText } from './text';
 
 const ok = (schema: { safeParse: (value: unknown) => { success: boolean } }, value: unknown) =>
   schema.safeParse(value).success;
@@ -221,5 +223,54 @@ describe('maxTotalBenchmarkRuns', () => {
     // 30 timed + 10 warm-up runs.
     expect(maxTotalBenchmarkRuns(1000, 3000)).toBeGreaterThanOrEqual(MAX_BENCHMARK_RUNS + 10);
     expect(maxTotalBenchmarkRuns(0, 0)).toBe(BENCHMARK_ELEMENT_RUN_BUDGET);
+  });
+});
+
+describe('text the database cannot store', () => {
+  const NUL = String.fromCharCode(0);
+  const HALF = String.fromCharCode(0xd83d); // first half of an emoji, alone
+
+  it('recognises NUL and unpaired surrogates, and nothing else', () => {
+    expect(isStorableText('plain')).toBe(true);
+    expect(isStorableText('')).toBe(true);
+    expect(isStorableText('emoji 😀 and accents é')).toBe(true);
+    expect(isStorableText('a' + NUL + 'b')).toBe(false);
+    expect(isStorableText(HALF)).toBe(false);
+    expect(isStorableText('x' + String.fromCharCode(0xde00))).toBe(false);
+    // The text backslash-u-0000 is six ordinary characters, not a NUL.
+    expect(isStorableText('\\u0000')).toBe(true);
+  });
+
+  it('checks keys and nested strings of JSON values', () => {
+    expect(isStorableJson({ a: [1, 'x', { b: null, c: true }] })).toBe(true);
+    expect(isStorableJson({ a: [{ b: 'x' + NUL }] })).toBe(false);
+    expect(isStorableJson({ ['k' + HALF]: 1 })).toBe(false);
+  });
+
+  it('is refused in project names, descriptions, node ids and metadata', () => {
+    expect(ok(createProjectSchema, { name: 'a' + NUL })).toBe(false);
+    expect(ok(createProjectSchema, { name: 'a', description: HALF })).toBe(false);
+    const node = (extra: object) => ({ nodes: [{ id: 'A', duration: 1, ...extra }], edges: [] });
+    expect(ok(graphInputSchema, node({}))).toBe(true);
+    expect(ok(graphInputSchema, node({ id: 'A' + NUL }))).toBe(false);
+    expect(ok(graphInputSchema, node({ id: HALF }))).toBe(false);
+    expect(ok(graphInputSchema, node({ metadata: { owner: 'team', tags: ['x'] } }))).toBe(true);
+    expect(ok(graphInputSchema, node({ metadata: { owner: NUL } }))).toBe(false);
+  });
+});
+
+describe('duration limit', () => {
+  it('accepts up to one billion and refuses more', () => {
+    const node = (duration: number) => ({ nodes: [{ id: 'A', duration }], edges: [] });
+    expect(ok(graphInputSchema, node(MAX_DURATION))).toBe(true);
+    expect(ok(graphInputSchema, node(MAX_DURATION + 1))).toBe(false);
+    expect(ok(graphInputSchema, node(1e308))).toBe(false);
+  });
+});
+
+describe('benchmark algorithms', () => {
+  it('may not repeat', () => {
+    expect(ok(graphBenchmarkRequestSchema, { algorithms: ['bfs', 'dfs'] })).toBe(true);
+    expect(ok(graphBenchmarkRequestSchema, { algorithms: ['bfs', 'bfs'] })).toBe(false);
   });
 });

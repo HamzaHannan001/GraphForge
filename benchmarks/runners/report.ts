@@ -43,7 +43,12 @@ export function isBenchmarkReport(value: unknown): value is BenchmarkReport {
     Array.isArray(candidate.rows) &&
     Array.isArray(candidate.scheduling) &&
     Array.isArray(candidate.skipped) &&
+    // typeof null is 'object', so null is excluded explicitly.
     typeof candidate.environment === 'object' &&
-    typeof candidate.settings === 'object'
+    candidate.environment !== null &&
+    typeof candidate.settings === 'object' &&
+    candidate.settings !== null &&
+    Array.isArray(candidate.settings.sizes) &&
+    Array.isArray(candidate.settings.shapes)
   );
 }

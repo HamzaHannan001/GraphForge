@@ -10,7 +10,13 @@ export const graphBenchmarkRequestSchema = z
     /** Untimed runs before measuring. */
     warmup: z.number().int().min(0).max(10).default(2),
     /** Algorithm ids to measure. Defaults to all of them. */
-    algorithms: z.array(z.string().trim().min(1)).min(1).max(20).optional(),
+    algorithms: z
+      .array(z.string().trim().min(1))
+      .min(1)
+      .max(20)
+      // A repeated id would be measured again, outside the size budget.
+      .refine((list) => new Set(list).size === list.length, 'Algorithms must not repeat')
+      .optional(),
   })
   // A POST without a body means "use the defaults".
   .default({ runs: 10, warmup: 2 });

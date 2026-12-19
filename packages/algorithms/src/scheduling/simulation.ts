@@ -1,6 +1,6 @@
 import type { Graph } from '../graph/graph';
-import { topologicalSortKahn } from '../sorting/kahn';
-import { remainingPathLengths, scheduleTasks } from './scheduler';
+import type { VertexId } from '../graph/types';
+import { scheduleTasks } from './scheduler';
 import {
   SCHEDULING_STRATEGIES,
   type ScheduleOptions,
@@ -71,10 +71,20 @@ export function simulateSchedule(graph: Graph, options: ScheduleOptions): Simula
   const schedule = scheduleTasks(graph, options);
   const { makespan, workers, tasks } = schedule;
 
-  const order = topologicalSortKahn(graph).order;
+  // Critical path length by the forward pass of critical path analysis. The
+  // schedule lists tasks in the order they were started, which is a
+  // topological order (a task starts only after its prerequisites finished),
+  // so no second sort is needed. Summing in this direction gives exactly the
+  // number criticalPathAnalysis reports, and never more than the makespan:
+  // every scheduled finish is at least the task's earliest possible finish.
+  const earliestStart = new Map<VertexId, number>();
   let criticalPathLength = 0;
-  for (const length of remainingPathLengths(graph, order).values()) {
-    if (length > criticalPathLength) criticalPathLength = length;
+  for (const task of tasks) {
+    const finish = (earliestStart.get(task.id) ?? 0) + task.duration;
+    if (finish > criticalPathLength) criticalPathLength = finish;
+    for (const dependent of graph.getNeighbours(task.id)) {
+      if (finish > (earliestStart.get(dependent) ?? 0)) earliestStart.set(dependent, finish);
+    }
   }
 
   const listed = Math.min(workers, tasks.length);
@@ -101,7 +111,13 @@ export function simulateSchedule(graph: Graph, options: ScheduleOptions): Simula
     utilization: makespan > 0 ? busyTime / makespan : 0,
   }));
 
-  const lowerBound = Math.max(criticalPathLength, totalWork / workers);
+  // On paper these three always hold: lowerBound <= makespan,
+  // totalWork <= workers * makespan and so speed-up <= workers. totalWork is
+  // summed in a different order from the makespan, though, so in floating
+  // point it can come out one bit too large (0.1 + 0.2 + 0.3 against
+  // 0.3 + 0.2 + 0.1). The limits are applied so that rounding cannot produce
+  // a utilisation above 1, negative idle time or a bound above the makespan.
+  const lowerBound = Math.min(makespan, Math.max(criticalPathLength, totalWork / workers));
 
   return {
     schedule,
@@ -112,9 +128,9 @@ export function simulateSchedule(graph: Graph, options: ScheduleOptions): Simula
       criticalPathLength,
       lowerBound,
       gapToLowerBound: lowerBound > 0 ? Math.max(0, makespan - lowerBound) / lowerBound : 0,
-      speedup: makespan > 0 ? totalWork / makespan : 1,
-      utilization: makespan > 0 ? totalWork / (workers * makespan) : 0,
-      totalIdleTime: workers * makespan - totalWork,
+      speedup: makespan > 0 ? Math.min(workers, totalWork / makespan) : 1,
+      utilization: makespan > 0 ? Math.min(1, totalWork / (workers * makespan)) : 0,
+      totalIdleTime: Math.max(0, workers * makespan - totalWork),
       averageWaitTime: tasks.length > 0 ? waitSum / tasks.length : 0,
       maxWaitTime,
       peakParallelism: peakParallelism(schedule),
@@ -165,9 +181,30 @@ export function compareStrategies(
   const results = strategies.map((strategy) => simulateSchedule(graph, { strategy, workers }));
   let best: SimulationResult | null = null;
   for (const result of results) {
-    if (best === null || result.metrics.makespan < best.metrics.makespan) best = result;
+    // Shorter by more than rounding: equal schedules summed in different
+    // orders must count as a tie, which the first listed strategy wins.
+    if (best === null || isClearlyLess(result.metrics.makespan, best.metrics.makespan)) {
+      best = result;
+    }
   }
   return { results, best: best?.schedule.strategy ?? null };
+}
+
+/**
+ * Relative size of the rounding error allowed when two times that are equal on
+ * paper were summed in different orders. Far below any real difference: at a
+ * makespan of one billion it is a thousandth of a time unit.
+ */
+const ROUNDING = 1e-12;
+
+/** True if `a` is less than `b` by more than rounding error. */
+export function isClearlyLess(a: number, b: number): boolean {
+  return b - a > ROUNDING * Math.max(Math.abs(a), Math.abs(b));
+}
+
+/** `b - a`, or exactly 0 when the two differ only by rounding error. */
+export function differenceOf(a: number, b: number): number {
+  return isClearlyLess(a, b) || isClearlyLess(b, a) ? b - a : 0;
 }
 
 export interface ScalingPoint {
@@ -197,8 +234,11 @@ export function workerScaling(
   let totalWork = 0;
   for (const vertex of graph.vertices()) totalWork += graph.getDuration(vertex);
   for (let workers = 1; workers <= maxWorkers; workers++) {
-    const { makespan } = scheduleTasks(graph, { strategy, workers });
-    points.push({ workers, makespan, speedup: makespan > 0 ? totalWork / makespan : 1 });
+    const schedule = scheduleTasks(graph, { strategy, workers });
+    const { makespan } = schedule;
+    // Never above the number of workers used; see simulateSchedule.
+    const speedup = makespan > 0 ? Math.min(schedule.workers, totalWork / makespan) : 1;
+    points.push({ workers, makespan, speedup });
   }
   return points;
 }

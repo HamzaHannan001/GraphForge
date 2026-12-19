@@ -22,6 +22,13 @@ export interface DatabaseConnection {
 
 export function connectDatabase(connectionString: string): DatabaseConnection {
   const pool = new pg.Pool({ connectionString });
+  // The pool emits 'error' when an idle connection is lost (the database
+  // restarted, a network drop). Without a listener Node treats that as an
+  // uncaught exception and the API process exits. The pool has already
+  // discarded the connection and opens a new one for the next query.
+  pool.on('error', (error) => {
+    console.error('Lost an idle database connection:', error.message);
+  });
   const db = drizzle(pool, { schema });
   return { db, close: () => pool.end() };
 }

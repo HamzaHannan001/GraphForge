@@ -46,7 +46,6 @@ export function validateGraphData(data: GraphData): GraphValidationResult {
     const path = `nodes[${index}]`;
     if (typeof node.id !== 'string' || node.id.length === 0) {
       issues.push({ code: 'EMPTY_NODE_ID', message: 'Node id must be a non-empty string', path });
-      return;
     }
     if (typeof node.duration !== 'number' || !Number.isFinite(node.duration) || node.duration < 0) {
       issues.push({
@@ -55,6 +54,8 @@ export function validateGraphData(data: GraphData): GraphValidationResult {
         path,
       });
     }
+    // A node without a usable id cannot be a duplicate of anything.
+    if (typeof node.id !== 'string' || node.id.length === 0) return;
     if (ids.has(node.id)) {
       issues.push({
         code: 'DUPLICATE_NODE_ID',
