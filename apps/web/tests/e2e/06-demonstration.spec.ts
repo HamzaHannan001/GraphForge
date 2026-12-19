@@ -130,7 +130,8 @@ test('the full demonstration scenario', async ({ page }) => {
     await page.getByLabel('Workers').fill('4');
     await expect.poll(async () => (await makespans())[1]).toBeLessThan(309);
     const four = await makespans();
-    expect(four[0]).toBe(309);
+    // The figures quoted in docs/user-guide.md.
+    expect(four).toEqual([309, 101, 92, 96]);
     for (const value of four.slice(1)) {
       expect(value).toBeGreaterThanOrEqual(88);
       expect(value).toBeLessThan(309 / 2);

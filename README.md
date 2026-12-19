@@ -3,50 +3,88 @@
 **Understand Dependencies. Eliminate Bottlenecks. Optimize Execution.**
 
 GraphForge is a dependency intelligence and build optimization platform. It analyses directed
-dependency graphs with hand-written graph algorithms to answer questions such as: in what order
-must modules be processed, are there circular dependencies, which modules delay completion, what
-can run in parallel, and what must be rebuilt when one module changes.
+dependency graphs with hand-written graph algorithms and shows the results in a web app.
 
-GraphForge is an analysis and simulation tool. It does not compile software or replace build
-systems such as npm, Maven or Gradle.
+![Critical path of a 41-module build](docs/screenshots/critical-path.png)
 
-> **Project status: tested end to end (Day 18 of 21).** Implemented: the graph engine (BFS, DFS,
-> topological sorting, cycle detection, Tarjan's SCC, critical path), four task schedulers with
-> simulation metrics, incremental rebuild analysis, PostgreSQL persistence with immutable graph
-> versions, the REST API, and a web app with a dashboard, projects, an interactive graph view and
-> an Optimization Lab (strategy comparison, Gantt timeline, worker scaling), and measured
-> benchmarks of every algorithm (`docs/benchmark-results.md`, with charts and CSV export in the
-> app), and what-if analysis that compares two build configurations. It is covered by 683 unit and
-> integration tests, 20 browser tests and a load test (`docs/testing-strategy.md`). CI/CD and
-> deployment are not implemented yet.
+## The problem
+
+A large software project is hundreds of modules that depend on each other. The people who build it
+need answers that the dependency list alone does not give:
+
+- In what order can the modules be built?
+- Is there a circular dependency, and exactly which modules form it?
+- Which chain of modules decides how long the whole build takes?
+- How much faster is the build on 4 workers than on 1, and does an 8th worker still help?
+- One module changed: what has to be rebuilt, and what can be reused?
+
+GraphForge answers these for any dependency graph given as JSON. It is an analysis and simulation
+tool: it does not compile software or replace build systems such as npm, Maven or Gradle.
+
+## Features
+
+| Area             | What it does                                                                                        |
+| ---------------- | --------------------------------------------------------------------------------------------------- |
+| Graph analysis   | BFS, DFS, topological sort (Kahn and DFS), cycle detection, strongly connected components (Tarjan)  |
+| Critical path    | Earliest and latest times and slack of every task; the chain that fixes the minimum completion time |
+| Scheduling       | Four strategies (sequential, FIFO, critical path first, longest task first) on 1 to 64 workers      |
+| Optimization Lab | Strategy comparison, Gantt timeline, worker utilisation, makespan against worker count              |
+| Incremental      | What must be rebuilt after a change, and how much time is saved                                     |
+| What-if          | Compare two configurations: workers, strategy, task durations                                       |
+| Benchmarks       | Measured running time of every algorithm up to 50,000 nodes, with charts and CSV export             |
+| Projects         | Import and export JSON, edit in the browser, immutable graph versions stored in PostgreSQL          |
+
+Every graph algorithm is written by hand in TypeScript in `packages/algorithms`, with no graph
+library. Cytoscape.js is used only to draw.
+
+## Screenshots
+
+|                                                          |                                                            |
+| -------------------------------------------------------- | ---------------------------------------------------------- |
+| ![Cycle detection](docs/screenshots/cycle-detection.png) | ![Optimization Lab](docs/screenshots/optimization-lab.png) |
+| A circular dependency, found and highlighted             | Scheduling strategies compared on 4 workers                |
+| ![Benchmarks](docs/screenshots/benchmarks.png)           | ![Dashboard](docs/screenshots/dashboard.png)               |
+| Measured running times                                   | Dashboard                                                  |
+
+The screenshots are taken from the running app by the demonstration test (set
+`DEMO_SCREENSHOTS` to a folder and run `pnpm test:e2e`).
 
 ## Tech stack
 
 TypeScript · Nuxt 3 / Vue 3 · Fastify · PostgreSQL + Drizzle ORM · Zod · Tailwind CSS ·
-Cytoscape.js · Apache ECharts · Vitest · pnpm workspaces
+Cytoscape.js · Apache ECharts · Vitest · Playwright · k6 · pnpm workspaces · GitHub Actions
 
-## Repository layout
+## Architecture
+
+```
+Browser (Nuxt / Vue)  --HTTP/JSON-->  Fastify API  -->  PostgreSQL
+   draws and edits                      |
+   never computes results               v
+                               packages/algorithms
+                               (pure TypeScript, no dependencies)
+```
 
 ```
 apps/
   web/          Nuxt frontend
   api/          Fastify REST API
 packages/
-  algorithms/   Graph + scheduling algorithms (no dependencies)
+  algorithms/   Graph and scheduling algorithms (no dependencies)
   shared/       Zod schemas, types and constants shared by web and api
-benchmarks/     Seeded graph generators and the benchmark runner (`pnpm benchmark`)
-datasets/       Generated sample graphs (see datasets/README.md)
+benchmarks/     Seeded graph generators and the benchmark runner
+datasets/       Sample graphs, including the demonstration graph
+load-tests/     k6 load test
 docs/           Technical documentation
 ```
 
-See [docs/architecture.md](docs/architecture.md) for the design and the rules that keep the
-algorithm package independent.
+An edge `A -> B` always means **A must finish before B can begin**. See
+[docs/architecture.md](docs/architecture.md) for the design and the rules that keep the algorithm
+package independent.
 
-## Getting started
+## Setup
 
-Requirements: Node.js >= 22.12 and pnpm 12.
-
-Requirements for the database: Docker (or any PostgreSQL 14+ reachable through `DATABASE_URL`).
+Requirements: Node.js >= 22.12, pnpm 12, and Docker (or any PostgreSQL 14+ reachable through
+`DATABASE_URL`).
 
 ```bash
 pnpm install
@@ -55,32 +93,96 @@ pnpm db:up        # start PostgreSQL in Docker (host port 5433)
 pnpm db:migrate   # create the tables
 ```
 
-Run the two apps in separate terminals:
+### Environment variables
+
+| Variable               | Used by | Value in `.env.example`                                      | Meaning                                    |
+| ---------------------- | ------- | ------------------------------------------------------------ | ------------------------------------------ |
+| `NODE_ENV`             | API     | `development`                                                | `development`, `test` or `production`      |
+| `API_HOST`             | API     | `0.0.0.0`                                                    | Address the API listens on                 |
+| `API_PORT`             | API     | `4000`                                                       | Port the API listens on                    |
+| `CORS_ORIGIN`          | API     | `http://localhost:3000`                                      | Origin of the web app, allowed by CORS     |
+| `DATABASE_URL`         | API     | `postgres://graphforge:graphforge@localhost:5433/graphforge` | PostgreSQL connection string               |
+| `NUXT_PUBLIC_API_BASE` | Web     | `http://localhost:4000`                                      | Address of the API, as the browser sees it |
+
+Never commit a real `.env` file. The values in `.env.example` are for local development only.
+
+### Running locally
+
+In two terminals:
 
 ```bash
 pnpm dev:api   # http://localhost:4000  (health check: /api/health)
 pnpm dev:web   # http://localhost:3000
 ```
 
+Stop the database with `pnpm db:down` (the data is kept in a Docker volume).
+
+## Demonstration
+
+1. Start the app as above and open http://localhost:3000.
+2. Create a project, choose `datasets/demo.json` and import it: the build of a shop platform,
+   41 modules and 89 dependencies.
+3. Follow the walkthrough in [docs/user-guide.md](docs/user-guide.md#demonstration-walkthrough):
+   introduce a circular dependency, find it, fix it, compute the critical path (88), compare
+   scheduling strategies, plan an incremental rebuild and open the benchmarks.
+
+The same walkthrough runs as an automated browser test:
+`apps/web/tests/e2e/06-demonstration.spec.ts`.
+
 ## Scripts
 
-| Command                 | What it does                                             |
-| ----------------------- | -------------------------------------------------------- |
-| `pnpm test`             | Run all unit and integration tests (Vitest)              |
-| `pnpm test:coverage`    | The same, with a coverage report per package             |
-| `pnpm test:e2e`         | Build the web app and run the browser tests (Playwright) |
-| `pnpm typecheck`        | Type-check every package                                 |
-| `pnpm lint`             | Lint with ESLint                                         |
-| `pnpm format`           | Format with Prettier                                     |
-| `pnpm format:check`     | Verify formatting without changing files                 |
-| `pnpm build`            | Production build of the web app                          |
-| `pnpm check`            | Format check + lint + type-check + tests                 |
-| `pnpm benchmark`        | Measure every algorithm (several minutes)                |
-| `pnpm benchmark:report` | Rewrite `docs/benchmark-results.md` from the result file |
+| Command                  | What it does                                             |
+| ------------------------ | -------------------------------------------------------- |
+| `pnpm check`             | Format check + lint + type-check + tests                 |
+| `pnpm test`              | Run all unit and integration tests (Vitest)              |
+| `pnpm test:coverage`     | The same, with a coverage report per package             |
+| `pnpm test:e2e`          | Build the web app and run the browser tests (Playwright) |
+| `pnpm typecheck`         | Type-check every package                                 |
+| `pnpm lint`              | Lint with ESLint                                         |
+| `pnpm format`            | Format with Prettier                                     |
+| `pnpm build`             | Production build of the web app                          |
+| `pnpm benchmark`         | Measure every algorithm (several minutes)                |
+| `pnpm benchmark:report`  | Rewrite `docs/benchmark-results.md` from the result file |
+| `pnpm generate:datasets` | Regenerate the seeded sample graphs                      |
 
-## Environment variables
+## Testing
 
-Documented in [.env.example](.env.example). Never commit a real `.env` file.
+Unit, integration and browser tests plus a load test; see
+[docs/testing-strategy.md](docs/testing-strategy.md) for the counts and results. GitHub Actions
+runs `pnpm check` and the browser tests on every push to `main` or `develop` and on every pull
+request (`.github/workflows/ci.yml`).
+
+## Deployment
+
+GraphForge is not deployed to a public host yet, and there is no deployment workflow. To run it
+in production mode on any machine with Node.js and PostgreSQL:
+
+```bash
+# API
+DATABASE_URL=... pnpm db:migrate
+NODE_ENV=production API_PORT=4000 CORS_ORIGIN=https://your-web-origin DATABASE_URL=... \
+  pnpm --filter @graphforge/api start
+
+# Web
+pnpm build
+NUXT_PUBLIC_API_BASE=https://your-api-origin node apps/web/.output/server/index.mjs
+```
+
+The web app is a standard Nuxt (Nitro) server and the API a standard Node.js process.
+`CORS_ORIGIN` must be the exact origin of the web app.
+
+## Documentation
+
+| Document                                                       | Contents                                          |
+| -------------------------------------------------------------- | ------------------------------------------------- |
+| [docs/user-guide.md](docs/user-guide.md)                       | How to use the app; the demonstration walkthrough |
+| [docs/architecture.md](docs/architecture.md)                   | System design, monorepo structure, database       |
+| [docs/algorithms.md](docs/algorithms.md)                       | Every algorithm, with worked examples             |
+| [docs/complexity-analysis.md](docs/complexity-analysis.md)     | Time and space complexity, with explanations      |
+| [docs/api-documentation.md](docs/api-documentation.md)         | REST endpoints, validation, responses             |
+| [docs/testing-strategy.md](docs/testing-strategy.md)           | Test layers, edge cases, large graphs, load test  |
+| [docs/benchmark-methodology.md](docs/benchmark-methodology.md) | How the measurements are taken, and their limits  |
+| [docs/benchmark-results.md](docs/benchmark-results.md)         | The measured results (generated)                  |
 
 ## License
 

@@ -12,7 +12,7 @@ were produced by running the commands shown; none are estimates.
 | Benchmarks        | Vitest          | `benchmarks/**/*.test.ts`              |    90 | Generators are reproducible; the runner, CSV and report are correct      |
 | API (integration) | Vitest + PGlite | `apps/api/src/**/*.test.ts`            |   101 | Routes, SQL, transactions and error mapping, on a real PostgreSQL engine |
 | Web (unit)        | Vitest          | `apps/web/tests/unit/*.test.ts`        |    27 | Formatting helpers and the graph-editing draft                           |
-| End to end        | Playwright      | `apps/web/tests/e2e/*.spec.ts`         |    20 | The built app in a real browser against the real API                     |
+| End to end        | Playwright      | `apps/web/tests/e2e/*.spec.ts`         |    21 | The built app in a real browser against the real API                     |
 | Load              | k6              | `load-tests/api.k6.js`                 |     - | The API stays correct and responsive with 20 concurrent users            |
 
 `pnpm check` runs formatting, lint, type-checking and the first five layers (683 tests).
@@ -135,6 +135,7 @@ through the API; what is checked is what the user sees.
 | `03-optimization-lab.spec.ts` | Strategy comparison by worker count, input validation, charts painted, scaling requested once, incremental rebuild, cyclic graphs                                      |
 | `04-what-if.spec.ts`          | Duration and strategy scenarios with exact figures, critical-path change, stored graph unchanged                                                                       |
 | `05-benchmarks.spec.ts`       | The page shows the published report figure for figure, CSV download, per-graph timing, the size limit                                                                  |
+| `06-demonstration.spec.ts`    | The twenty steps of the demonstration on the 41-module graph, with the figures of the user guide; also takes the README screenshots                                    |
 
 Charts are drawn on a canvas, so the tests count painted pixels to prove a chart is not blank and
 read the accompanying tables for the values. The graph is checked through the Cytoscape instance
