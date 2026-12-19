@@ -5,6 +5,7 @@ import {
   criticalPathAnalysis,
   findScheduleViolations,
   incrementalRebuild,
+  scheduleForWorkerCounts,
   scheduleTasks,
   simulateSchedule,
   validateGraphData,
@@ -277,5 +278,72 @@ describe('what-if ignores differences that are only rounding', () => {
       { strategy: 'fifo', workers: 3 },
     );
     expect(delta.makespan).toBeCloseTo(-0.3, 12);
+  });
+});
+
+describe('scheduleForWorkerCounts (shared preparation)', () => {
+  // A seeded random DAG: edges only from lower to higher index.
+  const random = (() => {
+    let seed = 12345;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const nodes: Node[] = Array.from({ length: 60 }, (_, i) => [`t${i}`, Math.floor(next() * 9)]);
+    const edges: [string, string][] = [];
+    for (let to = 1; to < nodes.length; to++) {
+      for (let from = 0; from < to; from++) {
+        if (next() < 0.06) edges.push([`t${from}`, `t${to}`]);
+      }
+    }
+    return g(nodes, edges);
+  })();
+
+  it.each(['sequential', 'fifo', 'critical-path-first', 'longest-processing-time'] as const)(
+    '%s: identical to scheduling each worker count separately',
+    (strategy) => {
+      const counts = [1, 2, 3, 5, 8, 64, 2];
+      const together = scheduleForWorkerCounts(random, strategy, counts);
+      expect(together).toHaveLength(counts.length);
+      counts.forEach((workers, index) => {
+        const alone = scheduleTasks(random, { strategy, workers });
+        expect(together[index]!.tasks).toEqual(alone.tasks);
+        expect(together[index]!.makespan).toBe(alone.makespan);
+        expect(together[index]!.workers).toBe(alone.workers);
+        expect(findScheduleViolations(random, together[index]!)).toEqual([]);
+      });
+    },
+  );
+
+  it('one run does not disturb the next (the prerequisite counts are copied)', () => {
+    const [first, second] = scheduleForWorkerCounts(random, 'fifo', [3, 3]);
+    expect(second!.tasks).toEqual(first!.tasks);
+  });
+
+  it('validates every worker count before doing any work, and refuses cycles', () => {
+    expect(() => scheduleForWorkerCounts(random, 'fifo', [2, 0])).toThrow(/Worker count/);
+    expect(() => scheduleForWorkerCounts(random, 'fifo', [1.5])).toThrow(/Worker count/);
+    const cyclic = g(
+      [
+        ['a', 1],
+        ['b', 1],
+      ],
+      [
+        ['a', 'b'],
+        ['b', 'a'],
+      ],
+    );
+    expect(() => scheduleForWorkerCounts(cyclic, 'fifo', [1])).toThrow(/acyclic/);
+    expect(scheduleForWorkerCounts(random, 'fifo', [])).toEqual([]);
+  });
+
+  it('the scaling curve matches separate schedules', () => {
+    const curve = workerScaling(random, 'critical-path-first', 6);
+    expect(curve.map((point) => point.workers)).toEqual([1, 2, 3, 4, 5, 6]);
+    curve.forEach((point) => {
+      expect(point.makespan).toBe(
+        scheduleTasks(random, { strategy: 'critical-path-first', workers: point.workers }).makespan,
+      );
+    });
   });
 });

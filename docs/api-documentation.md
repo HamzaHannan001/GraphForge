@@ -55,12 +55,16 @@ The import/export format. An edge `from -> to` means `from` must finish before `
 }
 ```
 
-| Field              | Rules                                           |
-| ------------------ | ----------------------------------------------- |
-| `nodes[].id`       | Non-empty string (trimmed), unique in the graph |
-| `nodes[].duration` | Finite number >= 0                              |
-| `nodes[].metadata` | Optional object, stored and returned unchanged  |
-| `edges[].from/to`  | Ids of nodes in this document; each edge once   |
+| Field              | Rules                                                                   |
+| ------------------ | ----------------------------------------------------------------------- |
+| `nodes[].id`       | Non-empty string (trimmed), at most 200 characters, unique in the graph |
+| `nodes[].duration` | Number from 0 to 1,000,000,000                                          |
+| `nodes[].metadata` | Optional object, stored and returned unchanged                          |
+| `edges[].from/to`  | Ids of nodes in this document; each edge once                           |
+
+Strings (ids, project names, metadata keys and values) must not contain the NUL character or an
+unpaired surrogate (half of an emoji): PostgreSQL cannot store them. Such input is refused with
+`400 VALIDATION_ERROR`.
 
 Cycles and self-loops are **accepted**: detecting them is the job of the analysis endpoints.
 

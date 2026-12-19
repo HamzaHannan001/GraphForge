@@ -7,15 +7,15 @@ were produced by running the commands shown; none are estimates.
 
 | Layer             | Tool            | Where                                  | Tests | What it proves                                                           |
 | ----------------- | --------------- | -------------------------------------- | ----: | ------------------------------------------------------------------------ |
-| Algorithms        | Vitest          | `packages/algorithms/src/**/*.test.ts` |   432 | Every algorithm returns the right answer, including on edge cases        |
-| Shared schemas    | Vitest          | `packages/shared/src/**/*.test.ts`     |    33 | Request validation accepts and refuses exactly what the API documents    |
+| Algorithms        | Vitest          | `packages/algorithms/src/**/*.test.ts` |   459 | Every algorithm returns the right answer, including on edge cases        |
+| Shared schemas    | Vitest          | `packages/shared/src/**/*.test.ts`     |    38 | Request validation accepts and refuses exactly what the API documents    |
 | Benchmarks        | Vitest          | `benchmarks/**/*.test.ts`              |    90 | Generators are reproducible; the runner, CSV and report are correct      |
-| API (integration) | Vitest + PGlite | `apps/api/src/**/*.test.ts`            |   101 | Routes, SQL, transactions and error mapping, on a real PostgreSQL engine |
+| API (integration) | Vitest + PGlite | `apps/api/src/**/*.test.ts`            |   111 | Routes, SQL, transactions and error mapping, on a real PostgreSQL engine |
 | Web (unit)        | Vitest          | `apps/web/tests/unit/*.test.ts`        |    27 | Formatting helpers and the graph-editing draft                           |
-| End to end        | Playwright      | `apps/web/tests/e2e/*.spec.ts`         |    21 | The built app in a real browser against the real API                     |
+| End to end        | Playwright      | `apps/web/tests/e2e/*.spec.ts`         |    24 | The built app in a real browser against the real API                     |
 | Load              | k6              | `load-tests/api.k6.js`                 |     - | The API stays correct and responsive with 20 concurrent users            |
 
-`pnpm check` runs formatting, lint, type-checking and the first five layers (683 tests).
+`pnpm check` runs formatting, lint, type-checking and the first five layers (725 tests).
 
 ## Commands
 
@@ -116,8 +116,9 @@ laptop that was doing other work; treat them as orders of magnitude.
 
 ### Known limits, not fixed
 
-- Import takes about 0.6 ms per node or edge (one transaction, 1,000 rows per statement). Larger
-  statements were tried and made no difference.
+- Import is slow for large graphs: about 0.6 ms per node or edge when the table above was
+  measured. It has since been rewritten (see "Optimizations" below) and is about 30% faster; most
+  of the remaining time is PostgreSQL maintaining three indexes and two foreign keys per row.
 - Analyses run on the server's only thread. A 6 s scaling request delays other requests for 6 s.
   Worker threads would remove this; it is out of scope for the project.
 - Simulation responses contain every task of every schedule (8.5 MB at 25,000 nodes).
@@ -167,10 +168,10 @@ From `pnpm test:coverage` (statements / branches / functions / lines):
 
 | Package      | Statements | Branches | Functions |  Lines |
 | ------------ | ---------: | -------: | --------: | -----: |
-| `algorithms` |     99.86% |   99.35% |      100% |   100% |
-| `benchmarks` |     98.61% |   88.05% |      100% | 99.34% |
-| `shared`     |     96.29% |     100% |       80% | 96.15% |
-| `api`        |     96.12% |   94.06% |    92.79% | 96.41% |
+| `algorithms` |     99.86% |   99.42% |      100% |   100% |
+| `benchmarks` |     98.61% |   88.34% |      100% | 99.34% |
+| `shared`     |     97.87% |     100% |     87.5% | 97.67% |
+| `api`        |     95.69% |   93.28% |     92.3% | 95.95% |
 
 These figures cover the source files the tests load. Process entry points that no test starts
 (`server.ts`, `migrate.ts`, the database client set-up) are not counted.
@@ -178,9 +179,49 @@ These figures cover the source files the tests load. Process entry points that n
 The web app is not in this table: its pages are covered by the end-to-end tests, which do not
 produce a coverage figure.
 
+## Code review and regression tests
+
+After the suites above were complete, the code was read again by two independent reviewers (one
+for the algorithm packages, one for the API and the web app) looking only for inputs that give a
+wrong result. Every defect they reported was first reproduced by a failing test and then fixed;
+the tests are in `packages/algorithms/src/regressions.test.ts`,
+`apps/api/src/modules/limits.integration.test.ts` and the browser suite.
+
+| Defect                                                                                                                                                                           | Fix                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Critical path: at durations around 1e9, tasks with a slack of 1 were reported as critical                                                                                        | Whole-number durations are compared exactly                                              |
+| Rounding (0.1 + 0.2 + 0.3 against 0.3 + 0.2 + 0.1) gave utilisation above 1, negative idle time, a lower bound above the makespan, a wrong "best" strategy and savings of -1e-16 | Limits that hold on paper are enforced; differences that are only rounding count as none |
+| The schedule verifier accepted any schedule whose makespan was Infinity or NaN                                                                                                   | Non-finite numbers are violations                                                        |
+| Text PostgreSQL cannot store (NUL, half of an emoji) and durations above 1e9 caused 500 or Infinity                                                                              | Refused with 400                                                                         |
+| Losing an idle database connection ended the API process                                                                                                                         | The pool's error event is handled                                                        |
+| A slow answer could replace a newer result on the graph, Optimization Lab and what-if pages                                                                                      | Only the latest request may show its result                                              |
+| A cleared duration field was saved as 0                                                                                                                                          | Refused with a message                                                                   |
+| Timeline labels showed the id "007" as 7 and, beside it, "build" as NaN                                                                                                          | Labels are read from the task, not from the chart's copy                                 |
+| Leaving a graph with unsaved edits for another version of it gave no warning                                                                                                     | The prompt also covers moving between versions                                           |
+
+Areas the reviewers checked and found sound include the traversals, Tarjan's algorithm, the
+priority queue, zero-duration tasks, concurrent imports (the project row is locked), request
+validation on every route, error responses (no internals leaked) and HTML escaping.
+
+## Optimizations
+
+Each change was kept only if a measurement showed a gain. The development machine's load varied by
+half between runs, so old and new code were run alternately inside one process on a 25,000-node,
+75,000-edge graph, which exposes both to the same conditions.
+
+| Change                                                                                                              | Result                                                                                              | Decision |
+| ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------- |
+| Worker scaling: topological sort, priorities and prerequisite counts computed once instead of once per worker count | Median 6.7 s to 3.9 s (critical path first), 5.3 s to 3.3 s (FIFO) for 16 counts; identical results | Kept     |
+| Import: one statement per table, rows passed as a single JSON parameter                                             | About 46 s to 33 s on a loaded machine, back to back                                                | Kept     |
+| Dashboard: statistics cached per graph version (versions never change)                                              | A repeated request loads and analyses no graph                                                      | Kept     |
+| Simulation metrics: critical path length from the schedule's own order                                              | One topological sort less per simulation                                                            | Kept     |
+| Iterating neighbours without copying them into an array                                                             | 4% to 8% on a pure edge pass, within noise                                                          | Reverted |
+| Larger INSERT batches                                                                                               | No difference                                                                                       | Reverted |
+
 ## What is not tested
 
 - Browsers other than Chromium-based ones, and small screens.
-- The production deployment (added with CI/CD).
+- The production deployment: the app has not been deployed.
+- The CI workflow itself has not run yet; it runs on the first push.
 - Database migrations from an older schema: tests always start from an empty database.
 - Long-running behaviour (memory over hours of use).

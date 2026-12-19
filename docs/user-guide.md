@@ -31,7 +31,8 @@ Rules, checked on import (nothing is stored if any fails, and each problem is li
 location):
 
 - every node id is unique, not empty and at most 200 characters;
-- every duration is a number, zero or greater;
+- every duration is a number from 0 to 1,000,000,000;
+- ids, names and metadata contain no NUL character or incomplete Unicode characters;
 - every edge names two existing nodes, and no edge appears twice;
 - the document is at most 10 MB.
 
@@ -163,4 +164,4 @@ to go faster, the chain `config … release` itself has to change.
 - No user accounts: everyone who can reach the app sees every project.
 - Projects cannot be renamed or deleted from the app.
 - Scheduling assumes identical workers and tasks that cannot be interrupted.
-- Importing a very large graph is slow (about 15 s for 25,000 nodes and 75,000 edges).
+- Importing a very large graph is slow (roughly 10 to 15 s for 25,000 nodes and 75,000 edges).

@@ -1,6 +1,6 @@
 import type { Graph } from '../graph/graph';
 import type { VertexId } from '../graph/types';
-import { scheduleTasks } from './scheduler';
+import { scheduleForWorkerCounts, scheduleTasks } from './scheduler';
 import {
   SCHEDULING_STRATEGIES,
   type ScheduleOptions,
@@ -233,12 +233,13 @@ export function workerScaling(
   const points: ScalingPoint[] = [];
   let totalWork = 0;
   for (const vertex of graph.vertices()) totalWork += graph.getDuration(vertex);
-  for (let workers = 1; workers <= maxWorkers; workers++) {
-    const schedule = scheduleTasks(graph, { strategy, workers });
+  const counts = Array.from({ length: Math.max(0, maxWorkers) }, (_, index) => index + 1);
+  // One preparation for all worker counts; see scheduleForWorkerCounts.
+  for (const schedule of scheduleForWorkerCounts(graph, strategy, counts)) {
     const { makespan } = schedule;
     // Never above the number of workers used; see simulateSchedule.
     const speedup = makespan > 0 ? Math.min(schedule.workers, totalWork / makespan) : 1;
-    points.push({ workers, makespan, speedup });
+    points.push({ workers: points.length + 1, makespan, speedup });
   }
   return points;
 }

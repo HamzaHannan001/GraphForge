@@ -86,11 +86,48 @@ interface RunningTask {
  * @throws GraphError CYCLE_DETECTED - a cyclic graph has no schedule.
  */
 export function scheduleTasks(graph: Graph, options: ScheduleOptions): ScheduleResult {
-  const { strategy } = options;
-  if (!Number.isInteger(options.workers) || options.workers < 1) {
+  assertWorkerCount(options.workers);
+  return runPlan(graph, planSchedule(graph, options.strategy), options.workers);
+}
+
+/**
+ * The schedules of one strategy for several worker counts.
+ *
+ * Same results as calling `scheduleTasks` once per count, but the work that
+ * does not depend on the number of workers - the topological sort, the
+ * priority of every task and the prerequisite counts - is done once instead
+ * of once per count.
+ *
+ * Time: O(V + E) once, then O(V log V + E) per worker count.
+ *
+ * @throws GraphError INVALID_ARGUMENT / CYCLE_DETECTED, as `scheduleTasks`.
+ */
+export function scheduleForWorkerCounts(
+  graph: Graph,
+  strategy: SchedulingStrategy,
+  workerCounts: readonly number[],
+): ScheduleResult[] {
+  for (const workers of workerCounts) assertWorkerCount(workers);
+  const plan = planSchedule(graph, strategy);
+  return workerCounts.map((workers) => runPlan(graph, plan, workers));
+}
+
+function assertWorkerCount(workers: number): void {
+  if (!Number.isInteger(workers) || workers < 1) {
     throw new GraphError('INVALID_ARGUMENT', 'Worker count must be an integer of at least 1');
   }
+}
 
+/** Everything a schedule needs that does not depend on the number of workers. */
+interface SchedulePlan {
+  readonly strategy: SchedulingStrategy;
+  readonly vertices: readonly VertexId[];
+  readonly priorityOf: (id: VertexId) => number;
+  /** Number of prerequisites of every task. Copied by each run, which counts it down. */
+  readonly prerequisiteCounts: ReadonlyMap<VertexId, number>;
+}
+
+function planSchedule(graph: Graph, strategy: SchedulingStrategy): SchedulePlan {
   const sorted = topologicalSortKahn(graph);
   if (sorted.hasCycle) {
     throw new GraphError(
@@ -100,12 +137,30 @@ export function scheduleTasks(graph: Graph, options: ScheduleOptions): ScheduleR
     );
   }
 
+  const vertices = graph.vertices();
+  const prerequisiteCounts = new Map<VertexId, number>();
+  for (const vertex of vertices) prerequisiteCounts.set(vertex, 0);
+  for (const vertex of vertices) {
+    for (const dependent of graph.getNeighbours(vertex)) {
+      prerequisiteCounts.set(dependent, prerequisiteCounts.get(dependent)! + 1);
+    }
+  }
+
+  return {
+    strategy,
+    vertices,
+    priorityOf: priorityFunction(graph, strategy, sorted.order),
+    prerequisiteCounts,
+  };
+}
+
+function runPlan(graph: Graph, plan: SchedulePlan, requestedWorkers: number): ScheduleResult {
+  const { strategy, vertices, priorityOf } = plan;
+
   // More workers than tasks can never be used, so only that many are tracked. This keeps
   // the work proportional to the graph even for an absurdly large request.
-  const workers = strategy === 'sequential' ? 1 : options.workers;
+  const workers = strategy === 'sequential' ? 1 : requestedWorkers;
   const usableWorkers = Math.max(1, Math.min(workers, graph.vertexCount));
-
-  const priorityOf = priorityFunction(graph, strategy, sorted.order);
 
   const ready = new PriorityQueue<ReadyTask>(
     (a, b) => b.priority - a.priority || a.sequence - b.sequence,
@@ -116,14 +171,7 @@ export function scheduleTasks(graph: Graph, options: ScheduleOptions): ScheduleR
   const idleWorkers = new PriorityQueue<number>((a, b) => a - b);
   for (let worker = 0; worker < usableWorkers; worker++) idleWorkers.push(worker);
 
-  const vertices = graph.vertices();
-  const unfinishedPrerequisites = new Map<VertexId, number>();
-  for (const vertex of vertices) unfinishedPrerequisites.set(vertex, 0);
-  for (const vertex of vertices) {
-    for (const dependent of graph.getNeighbours(vertex)) {
-      unfinishedPrerequisites.set(dependent, unfinishedPrerequisites.get(dependent)! + 1);
-    }
-  }
+  const unfinishedPrerequisites = new Map(plan.prerequisiteCounts);
 
   let sequence = 0;
   const makeReady = (id: VertexId, readyAt: number) => {

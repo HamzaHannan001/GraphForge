@@ -147,7 +147,7 @@ The same walkthrough runs as an automated browser test:
 
 ## Testing
 
-Unit, integration and browser tests plus a load test; see
+725 unit and integration tests, 24 browser tests and a load test; see
 [docs/testing-strategy.md](docs/testing-strategy.md) for the counts and results. GitHub Actions
 runs `pnpm check` and the browser tests on every push to `main` or `develop` and on every pull
 request (`.github/workflows/ci.yml`).

@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../../app';
 import type { DatabaseConnection } from '../../db/client';
 import { createTestDatabase } from '../../db/test-database';
+import { StatisticsCache, buildDashboard } from './dashboard.routes';
 
 let database: DatabaseConnection;
 let app: FastifyInstance;
@@ -85,5 +86,52 @@ describe('GET /api/dashboard', () => {
     expect(names).toEqual(['A', 'A', 'B', 'C', 'E']);
     const created = data.recentVersions.map((v: { createdAt: string }) => v.createdAt);
     expect(created).toEqual([...created].sort().reverse());
+  });
+});
+
+describe('dashboard statistics cache', () => {
+  it('gives the same answer when asked again, and follows new versions', async () => {
+    const first = await dashboard();
+    expect(await dashboard()).toEqual(first);
+
+    // A new version of an existing project replaces that project's figures:
+    // the cached statistics of the old version must not be used for it.
+    const project = await post('/api/projects', { name: 'Cache check' });
+    await post(`/api/projects/${project.id}/graphs`, chain(['a', 'b', 'c']));
+    const withThree = await dashboard();
+    expect(withThree.totalNodes).toBe(first.totalNodes + 3);
+    expect(withThree.projectCount).toBe(first.projectCount + 1);
+
+    await post(`/api/projects/${project.id}/graphs`, chain(['a', 'b', 'c', 'd', 'e']));
+    const withFive = await dashboard();
+    expect(withFive.totalNodes).toBe(first.totalNodes + 5);
+    expect(withFive.totalEdges).toBe(first.totalEdges + 4);
+    expect(withFive.graphVersionCount).toBe(first.graphVersionCount + 2);
+  });
+
+  it('answers from the cache without loading the graphs again', async () => {
+    // A database that fails every query after the list of projects would make
+    // an uncached dashboard fail; counting cached entries is the direct check.
+    const cache = new StatisticsCache();
+    const fresh = await buildDashboard(database.db, cache);
+    const analysed = cache.size;
+    expect(analysed).toBeGreaterThan(0);
+    expect(await buildDashboard(database.db, cache)).toEqual(fresh);
+    expect(cache.size).toBe(analysed);
+  });
+
+  it('drops the oldest entry beyond its limit', () => {
+    const cache = new StatisticsCache(2);
+    const stats = (nodeCount: number) => ({ nodeCount }) as Parameters<StatisticsCache['set']>[1];
+    cache.set('a', stats(1));
+    cache.set('b', stats(2));
+    cache.set('c', stats(3));
+    expect(cache.size).toBe(2);
+    expect(cache.get('a')).toBeUndefined();
+    expect(cache.get('c')?.nodeCount).toBe(3);
+    // Replacing an existing entry does not evict another.
+    cache.set('b', stats(20));
+    expect(cache.size).toBe(2);
+    expect(cache.get('b')?.nodeCount).toBe(20);
   });
 });

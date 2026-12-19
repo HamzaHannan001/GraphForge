@@ -17,7 +17,11 @@ export {
 } from './optimization/critical-path';
 export { dependencyDepth, type DependencyDepthResult } from './optimization/dependency-depth';
 export { PriorityQueue } from './scheduling/priority-queue';
-export { remainingPathLengths, scheduleTasks } from './scheduling/scheduler';
+export {
+  remainingPathLengths,
+  scheduleForWorkerCounts,
+  scheduleTasks,
+} from './scheduling/scheduler';
 export { findScheduleViolations } from './scheduling/verify';
 export {
   compareStrategies,
