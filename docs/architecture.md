@@ -1,6 +1,6 @@
 # GraphForge Architecture
 
-> Status: reflects the repository as of the Day 10 milestone (graph view and editing). Sections marked
+> Status: reflects the repository as of the Day 14 milestone (Optimization Lab). Sections marked
 > _planned_ describe the agreed design for work that has not been implemented yet.
 
 ## 1. Overview
@@ -112,8 +112,10 @@ algorithm errors to HTTP statuses: unknown node 404, cyclic graph 409, invalid g
 | `app/composables/useApi.ts`            | The only code that talks to the API; unwraps the envelope, throws `ApiError`         |
 | `app/components/graph/GraphCanvas.vue` | Cytoscape rendering, selection and highlighting; draws only what it is given         |
 | `app/composables/useGraphDraft.ts`     | In-browser editable copy of a graph; saved as a new version                          |
+| `app/components/charts/`               | `BaseChart` (ECharts wrapper), `GanttChart`, `ScalingChart`                          |
+| `app/utils/strategies.ts`              | Labels and chart colours of the scheduling strategies; HTML escaping for tooltips    |
 | `app/utils/format.ts`                  | Number and date formatting                                                           |
-| `app/pages/`                           | `/` dashboard, `/projects`, `/projects/:id`, `/graphs/:id`                           |
+| `app/pages/`                           | `/` dashboard, `/projects`, `/projects/:id`, `/graphs/:id`, `/graphs/:id/optimize`   |
 
 Pages never compute graph results. They request them from the API and display them. The only
 logic shared with the backend is input validation, by importing the same Zod schemas from

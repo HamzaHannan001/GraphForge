@@ -287,6 +287,9 @@ const inputClass =
             {{ data.statistics.isAcyclic ? 'acyclic' : 'contains cycles' }}
           </UiBadge>
           <UiButton @click="downloadJson">Export JSON</UiButton>
+          <UiButton variant="primary" :to="`/graphs/${data.version.id}/optimize`">
+            Optimization Lab
+          </UiButton>
         </template>
       </PageHeader>
 
