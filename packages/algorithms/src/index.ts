@@ -9,6 +9,7 @@ export { topologicalSortKahn, type KahnResult } from './sorting/kahn';
 export { topologicalSortDfs } from './sorting/dfs-topological';
 export { isValidTopologicalOrder } from './sorting/verify';
 export { detectCycle, type CycleDetectionResult } from './cycle-detection/detect-cycle';
+export { tarjanScc, type SccResult } from './scc/tarjan';
 export {
   buildGraph,
   validateGraphData,

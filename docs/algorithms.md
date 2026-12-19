@@ -12,7 +12,7 @@ exists in the code today.
 | 3   | Depth-first search                     | Implemented | `src/traversal/dfs.ts`                |
 | 4   | Topological sorting (Kahn, DFS)        | Implemented | `src/sorting/`                        |
 | 5   | Cycle detection (DFS)                  | Implemented | `src/cycle-detection/detect-cycle.ts` |
-| 6   | Strongly connected components (Tarjan) | Planned     | `src/scc/`                            |
+| 6   | Strongly connected components (Tarjan) | Implemented | `src/scc/tarjan.ts`                   |
 | 7   | Critical path analysis                 | Planned     | `src/optimization/`                   |
 | 8   | Parallel scheduling (FIFO, CPF, LPT)   | Planned     | `src/scheduling/`                     |
 | 9   | Incremental rebuild                    | Planned     | `src/optimization/`                   |
@@ -372,3 +372,96 @@ only one reachable from the first vertex.
 The function returns a single example. A graph can contain exponentially many distinct cycles,
 so listing them all is not practical. The complete picture of which vertices are involved in
 circular dependencies comes from strongly connected components (section 6).
+
+## 6. Strongly connected components (Tarjan)
+
+Source: `src/scc/tarjan.ts`.
+
+### Purpose
+
+A **strongly connected component** (SCC) is a maximal set of vertices in which every vertex can
+reach every other one. In a dependency graph, an SCC with more than one task is a knot of tasks
+that all depend on each other, directly or indirectly: none of them can be built first.
+
+Cycle detection (section 5) answers "is there a circular dependency?" and shows one example.
+SCCs answer "**which tasks** are involved in circular dependencies, and how do they group?"
+A graph is acyclic exactly when every SCC is a single vertex without a self-loop.
+
+### What the algorithm maintains
+
+One depth-first search, with four pieces of bookkeeping:
+
+| Item          | Meaning                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------- |
+| `index[v]`    | Discovery number of `v` (0, 1, 2, ...)                                                          |
+| `lowLink[v]`  | Smallest index reachable from `v` via tree edges plus at most one edge to a vertex on the stack |
+| stack         | Vertices discovered but not yet assigned to a component                                         |
+| on-stack flag | O(1) test for "is this vertex on the stack?"                                                    |
+
+### How it works
+
+When a vertex `v` is discovered: `index[v] = lowLink[v] = next number`, and `v` is pushed onto
+the stack.
+
+For each edge `v -> w`:
+
+- `w` not discovered: explore `w` first. Afterwards `lowLink[v] = min(lowLink[v], lowLink[w])`.
+- `w` on the stack: `w` belongs to the component being built, so
+  `lowLink[v] = min(lowLink[v], index[w])`.
+- `w` discovered but not on the stack: `w` already belongs to a finished component. The edge
+  leaves the current component and is ignored.
+
+When all edges of `v` are done: if `lowLink[v] === index[v]`, nothing reachable from `v` leads
+back to an earlier vertex, so `v` is the **root** of a component. Pop the stack down to and
+including `v`; the popped vertices are one SCC.
+
+### Why the on-stack check matters
+
+Without it, an edge into an already finished component would lower `lowLink[v]` and wrongly merge
+two components. In `X <-> Y`, `Z -> X`, the component `{X, Y}` is finished and popped first; when
+`Z` later follows `Z -> X`, `X` is not on the stack, so `Z` correctly stays in its own component.
+
+### Example
+
+```
+IN -> A -> B -> C -> OUT        and  C -> A
+```
+
+| Event                    | index / lowLink             | Stack            | Output      |
+| ------------------------ | --------------------------- | ---------------- | ----------- |
+| discover IN, A, B, C     | IN 0/0, A 1/1, B 2/2, C 3/3 | IN, A, B, C      |             |
+| edge C -> A (on stack)   | C 3/1                       | IN, A, B, C      |             |
+| discover OUT             | OUT 4/4                     | IN, A, B, C, OUT |             |
+| finish OUT (4 = 4: root) |                             | IN, A, B, C      | `{OUT}`     |
+| finish C (1 != 3)        | B 2/1                       | IN, A, B, C      |             |
+| finish B (1 != 2)        | A 1/1                       | IN, A, B, C      |             |
+| finish A (1 = 1: root)   |                             | IN               | `{A, B, C}` |
+| finish IN (0 = 0: root)  |                             |                  | `{IN}`      |
+
+### Result
+
+| Field              | Content                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| `components`       | Every SCC; each vertex appears in exactly one                                           |
+| `componentOf`      | Component index of every vertex                                                         |
+| `cyclicComponents` | Components with more than one vertex or with a self-loop: everything involved in cycles |
+
+Components are produced in **reverse topological order** of the component graph: if an edge
+leads from component X to component Y, Y is listed first. A component is completed only after
+everything it can reach, so this comes for free.
+
+### Implementation notes
+
+- Iterative, like the other DFS-based algorithms, so a 25,000-task chain cannot overflow the call
+  stack. The explicit DFS stack is separate from Tarjan's component stack. The "after the
+  recursive call returns" step is done when a frame is popped: the finished vertex's low-link is
+  passed up to the frame below it.
+- A single-vertex component is cyclic only if the vertex has an edge to itself, which is checked
+  with one O(1) `hasEdge` call per component.
+
+## Result types for visualisation
+
+`packages/shared/src/types/analysis.ts` defines the JSON shapes in which analysis results will
+be sent to the frontend (`TraversalAnalysis`, `TopologicalSortAnalysis`, `CycleAnalysis`) and a
+common `GraphHighlight { nodes, edges }` that tells the graph view what to emphasise. These are
+types only; the API code that fills them is part of the API integration milestone.

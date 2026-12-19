@@ -10,10 +10,10 @@ can run in parallel, and what must be rebuilt when one module changes.
 GraphForge is an analysis and simulation tool. It does not compile software or replace build
 systems such as npm, Maven or Gradle.
 
-> **Project status: ordering and cycle detection (Day 4 of 21).** The monorepo, tooling, API
+> **Project status: strongly connected components (Day 5 of 21).** The monorepo, tooling, API
 > skeleton, web skeleton, adjacency-list graph, validation, sample datasets, BFS, DFS, topological
-> sorting and cycle detection are in place. SCC, critical path, scheduling and the product features
-> are not implemented yet.
+> sorting, cycle detection and Tarjan's SCC are in place. Critical path, scheduling and the product
+> features are not implemented yet.
 
 ## Tech stack
 

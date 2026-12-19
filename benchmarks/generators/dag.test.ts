@@ -6,6 +6,7 @@ import {
   detectCycle,
   dfsAll,
   isValidTopologicalOrder,
+  tarjanScc,
   topologicalSortDfs,
   topologicalSortKahn,
   validateGraphData,
@@ -201,6 +202,27 @@ describe('committed datasets', () => {
         expect(depthFirst.hasCycle).toBe(false);
         expect(isValidTopologicalOrder(graph, kahn.order)).toBe(true);
         expect(isValidTopologicalOrder(graph, depthFirst.order)).toBe(true);
+      }
+    },
+  );
+
+  it.each(DATASET_SPECS.map((spec) => [spec.file, spec] as const))(
+    '%s: strongly connected components match how the dataset was built',
+    (file, spec) => {
+      const graph = buildGraph(spec.generate());
+      const result = tarjanScc(graph);
+      expect(result.components.flat()).toHaveLength(graph.vertexCount);
+
+      if (file === 'cyclic.json') {
+        // Exactly the three planted cycles: indices 0-2, 33-36 and 66-70.
+        const range = (start: number, length: number) =>
+          Array.from({ length }, (_, i) => nodeId(start + i, 100)).join(',');
+        const found = result.cyclicComponents.map((c) => [...c].sort().join(',')).sort();
+        expect(found).toEqual([range(0, 3), range(33, 4), range(66, 5)].sort());
+        expect(result.components).toHaveLength(100 - 12 + 3);
+      } else {
+        expect(result.cyclicComponents).toEqual([]);
+        expect(result.components).toHaveLength(graph.vertexCount);
       }
     },
   );

@@ -170,3 +170,32 @@ and will be measured in benchmark Experiment B rather than asserted here.
 
 An acyclic graph is always the worst case: proving that no cycle exists requires looking at
 every edge.
+
+## 6. Strongly connected components (Tarjan)
+
+`tarjanScc`: **O(V + E) time.**
+
+- Each vertex is discovered exactly once: one index, one push onto the component stack, one DFS
+  frame. O(V).
+- Each edge `v -> w` is examined exactly once, and handling it is O(1): a map lookup, a set
+  membership test and at most one `min`. O(E).
+- Each vertex is popped from the component stack exactly once, when its component is emitted.
+  The inner pop loop therefore runs V times in total across the whole algorithm, not V times per
+  component. O(V).
+- Reversing each component into discovery order touches every vertex once more. O(V).
+- The self-loop check is one O(1) `hasEdge` per component.
+
+Auxiliary space: **O(V)** for the index map, low-link map, on-stack set, component stack and the
+`componentOf` map. The explicit DFS stack is bounded by O(V + E) in the worst case, as for DFS
+(section 3). The output holds every vertex once: O(V).
+
+Best, average and worst case are all Theta(V + E). Unlike cycle detection there is no early exit:
+every vertex must be assigned to a component, so every vertex and edge is always visited.
+
+### Compared with the alternatives
+
+- Deciding components from the definition (run a search from every vertex and intersect the
+  reachable sets) costs O(V * (V + E)). The test suite uses exactly this as an independent oracle
+  on small graphs.
+- Kosaraju's algorithm is also O(V + E) but needs two full depth-first searches and the reversed
+  graph. Tarjan's needs one search and no reversed graph.
