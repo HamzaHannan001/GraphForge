@@ -12,6 +12,9 @@
   "scripts": {
     "dev:api": "pnpm --filter @graphforge/api dev",
     "dev:web": "pnpm --filter @graphforge/web dev",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @graphforge/api db:migrate",
     "build": "pnpm -r build",
     "generate:datasets": "pnpm --filter @graphforge/benchmarks generate:datasets",
     "test": "pnpm -r test",

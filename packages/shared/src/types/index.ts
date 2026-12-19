@@ -7,6 +7,7 @@ import type {
 
 export type * from './api';
 export type * from './analysis';
+export type * from './project';
 
 // Types are inferred from the Zod schemas so that validation and typing can never drift apart.
 export type GraphNodeInput = z.infer<typeof graphNodeInputSchema>;

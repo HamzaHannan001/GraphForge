@@ -41,9 +41,13 @@ algorithm package independent.
 
 Requirements: Node.js >= 22.12 and pnpm 12.
 
+Requirements for the database: Docker (or any PostgreSQL 14+ reachable through `DATABASE_URL`).
+
 ```bash
 pnpm install
-cp .env.example .env   # optional; sensible defaults are built in
+cp .env.example .env
+pnpm db:up        # start PostgreSQL in Docker (host port 5433)
+pnpm db:migrate   # create the tables
 ```
 
 Run the two apps in separate terminals:

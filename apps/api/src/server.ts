@@ -1,19 +1,37 @@
 import { buildApp } from './app';
 import { loadEnv } from './config/env';
+import { connectDatabase } from './db/client';
 
 const env = loadEnv();
-const app = await buildApp({ corsOrigin: env.CORS_ORIGIN, logger: env.NODE_ENV !== 'test' });
+
+if (env.DATABASE_URL === undefined) {
+  console.error(
+    'DATABASE_URL is not set. Copy .env.example to .env, then run `pnpm db:up` and `pnpm db:migrate`.',
+  );
+  process.exit(1);
+}
+
+const database = connectDatabase(env.DATABASE_URL);
+const app = await buildApp({
+  corsOrigin: env.CORS_ORIGIN,
+  db: database.db,
+  logger: env.NODE_ENV !== 'test',
+});
 
 try {
   await app.listen({ host: env.API_HOST, port: env.API_PORT });
 } catch (error) {
   app.log.error(error);
+  await database.close();
   process.exit(1);
 }
 
-// Finish in-flight requests before exiting when the host asks us to stop.
+// Finish in-flight requests and release database connections before exiting.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
-    void app.close().then(() => process.exit(0));
+    void app
+      .close()
+      .then(() => database.close())
+      .then(() => process.exit(0));
   });
 }

@@ -1,0 +1,265 @@
+# GraphForge REST API
+
+Base URL in development: `http://localhost:4000`. All request and response bodies are JSON.
+This document lists only endpoints that are implemented.
+
+## Conventions
+
+### Response envelope
+
+```jsonc
+// success
+{ "success": true, "data": { /* ... */ } }
+
+// failure
+{ "success": false, "error": { "code": "NOT_FOUND", "message": "Project not found", "details": [] } }
+```
+
+`error.details` is present only when there is structured detail (validation issues, blocked
+nodes).
+
+### Status codes
+
+| Status | `error.code`                     | Meaning                                                        |
+| ------ | -------------------------------- | -------------------------------------------------------------- |
+| 200    |                                  | Success                                                        |
+| 201    |                                  | Resource created                                               |
+| 400    | `VALIDATION_ERROR`               | Malformed request: wrong fields, wrong types, id is not a UUID |
+| 404    | `NOT_FOUND`, `VERTEX_NOT_FOUND`  | Project / graph / start node does not exist                    |
+| 409    | `CYCLE_DETECTED`                 | The graph is cyclic and the operation needs an acyclic graph   |
+| 415    | `FST_ERR_CTP_INVALID_MEDIA_TYPE` | A body was sent with a content type other than JSON            |
+| 422    | `INVALID_GRAPH`                  | The graph document is well-formed but structurally invalid     |
+| 500    | `INTERNAL_ERROR`                 | Unexpected server error (details are logged, never returned)   |
+
+Send `Content-Type: application/json` with every request that has a body. `POST` endpoints that
+take no input may be called with no body or with `{}`.
+
+### Identifiers
+
+Projects and graph versions are identified by UUIDs. Nodes are identified by the `id` string
+given in the graph document.
+
+### Graph document
+
+The import/export format. An edge `from -> to` means `from` must finish before `to` can begin.
+
+```json
+{
+  "nodes": [
+    { "id": "DB", "duration": 5 },
+    { "id": "AUTH", "duration": 8, "metadata": { "owner": "platform" } }
+  ],
+  "edges": [{ "from": "DB", "to": "AUTH" }]
+}
+```
+
+| Field              | Rules                                           |
+| ------------------ | ----------------------------------------------- |
+| `nodes[].id`       | Non-empty string (trimmed), unique in the graph |
+| `nodes[].duration` | Finite number >= 0                              |
+| `nodes[].metadata` | Optional object, stored and returned unchanged  |
+| `edges[].from/to`  | Ids of nodes in this document; each edge once   |
+
+Cycles and self-loops are **accepted**: detecting them is the job of the analysis endpoints.
+
+## Health
+
+### `GET /api/health`
+
+```json
+{
+  "success": true,
+  "data": { "service": "GraphForge", "status": "ok", "uptimeSeconds": 12, "timestamp": "..." }
+}
+```
+
+## Projects
+
+### `POST /api/projects` - create a project
+
+| Body field    | Type   | Rules                               |
+| ------------- | ------ | ----------------------------------- |
+| `name`        | string | Required, 1-120 characters, trimmed |
+| `description` | string | Optional, up to 2000 characters     |
+
+Returns `201` with a `ProjectSummary`:
+
+```json
+{
+  "id": "5b0c...",
+  "name": "Payments",
+  "description": "",
+  "createdAt": "2026-12-19T10:00:00.000Z",
+  "versionCount": 0,
+  "latestVersion": null
+}
+```
+
+### `GET /api/projects` - list projects
+
+Returns `ProjectSummary[]`, newest first. `latestVersion` is a `GraphVersionSummary` or `null`:
+
+```json
+{
+  "id": "9f1e...",
+  "projectId": "5b0c...",
+  "version": 3,
+  "nodeCount": 40,
+  "edgeCount": 96,
+  "createdAt": "..."
+}
+```
+
+### `GET /api/projects/:id` - get a project
+
+Returns the `ProjectSummary` fields plus `versions`: every `GraphVersionSummary`, newest first.
+`404` if the project does not exist.
+
+### `POST /api/projects/:id/graphs` - create a graph version (import)
+
+Body: a graph document. Creates version `n + 1` of the project and returns `201` with its
+`GraphVersionSummary`.
+
+Graph versions are **immutable**. To change a graph, post the modified document; a new version is
+created and earlier versions remain available.
+
+Validation happens in two steps:
+
+1. **Shape** - missing fields or wrong types give `400 VALIDATION_ERROR`.
+2. **Structure** - duplicate node ids, duplicate edges or edges that reference unknown nodes give
+   `422 INVALID_GRAPH`. `error.details` lists every problem:
+
+   ```json
+   [
+     {
+       "code": "DUPLICATE_NODE_ID",
+       "message": "Node id \"A\" is used more than once",
+       "path": "nodes[1]"
+     },
+     {
+       "code": "INVALID_EDGE_REFERENCE",
+       "message": "Edge target \"GHOST\" is not a node in this graph",
+       "path": "edges[2]"
+     }
+   ]
+   ```
+
+Nothing is stored when validation fails. The version, its nodes and its edges are written in one
+database transaction. Maximum body size is 10 MB.
+
+## Graphs
+
+All endpoints below return `404` if the graph version does not exist and `400` if `:id` is not a
+UUID.
+
+### `GET /api/graphs/:id` - retrieve a graph version (export)
+
+Returns the `GraphVersionSummary` fields plus `graph`, the graph document exactly as imported
+(same node order, edge order and metadata).
+
+### `POST /api/graphs/:id/validate`
+
+```json
+{
+  "valid": true,
+  "issues": [],
+  "statistics": {
+    "nodeCount": 5,
+    "edgeCount": 4,
+    "totalDuration": 41,
+    "isAcyclic": true,
+    "cyclicComponentCount": 0,
+    "maxDepth": 2,
+    "averageDepth": 1.2,
+    "sourceCount": 1,
+    "sinkCount": 2
+  }
+}
+```
+
+`maxDepth` and `averageDepth` are `null` for a cyclic graph. `sourceCount` is the number of
+tasks without prerequisites, `sinkCount` the number of tasks nothing depends on.
+
+### `POST /api/graphs/:id/traverse` - BFS / DFS
+
+| Body field  | Type   | Rules              |
+| ----------- | ------ | ------------------ |
+| `algorithm` | string | `"bfs"` or `"dfs"` |
+| `start`     | string | Id of a node       |
+
+```json
+{
+  "algorithm": "bfs",
+  "start": "DB",
+  "order": ["DB", "AUTH", "ANALYTICS", "DASH", "REPORT"],
+  "postOrder": null,
+  "nodes": [
+    { "id": "DB", "step": 0, "parent": null, "level": 0 },
+    { "id": "AUTH", "step": 1, "parent": "DB", "level": 1 }
+  ],
+  "highlight": { "nodes": ["DB", "AUTH"], "edges": [{ "from": "DB", "to": "AUTH" }] }
+}
+```
+
+- The traversal follows edge direction, so it covers the start node and everything downstream.
+- `level` (edges from the start) is set for BFS and `null` for DFS.
+- `postOrder` (finishing order) is set for DFS and `null` for BFS.
+- `highlight` holds the visited nodes and the tree edges used to reach them.
+- `404 VERTEX_NOT_FOUND` if `start` is not a node of the graph.
+
+### `POST /api/graphs/:id/topological-sort`
+
+```json
+{ "hasCycle": false, "order": ["DB", "AUTH", "ANALYTICS", "DASH", "REPORT"], "unprocessed": [] }
+```
+
+For a cyclic graph the request still succeeds: `hasCycle` is `true`, `order` contains the nodes
+that can still be executed, and `unprocessed` lists the nodes blocked by a circular dependency.
+
+### `POST /api/graphs/:id/cycles` - cycle and SCC analysis
+
+```json
+{
+  "hasCycle": true,
+  "cycle": ["A", "B", "C", "A"],
+  "components": [["A", "B", "C"]],
+  "cyclicComponents": [["A", "B", "C"]],
+  "highlight": { "nodes": ["A", "B", "C"], "edges": [{ "from": "A", "to": "B" }] }
+}
+```
+
+- `cycle`: one example circular dependency as a closed path, or `null`.
+- `components`: all strongly connected components.
+- `cyclicComponents`: the components that contain a cycle, i.e. every node involved in any
+  circular dependency.
+- `highlight`: those nodes and the edges that run inside a cyclic component.
+
+### `POST /api/graphs/:id/critical-path`
+
+```json
+{
+  "projectDuration": 23,
+  "tasks": [
+    {
+      "id": "DB",
+      "duration": 5,
+      "earliestStart": 0,
+      "earliestFinish": 5,
+      "latestStart": 0,
+      "latestFinish": 5,
+      "slack": 0,
+      "isCritical": true
+    }
+  ],
+  "criticalTasks": ["DB", "AUTH", "ANALYTICS", "DASH", "REPORT"],
+  "criticalPath": ["DB", "AUTH", "DASH"],
+  "highlight": { "nodes": ["DB", "AUTH", "DASH"], "edges": [{ "from": "DB", "to": "AUTH" }] }
+}
+```
+
+`projectDuration` assumes unlimited workers. `409 CYCLE_DETECTED` for a cyclic graph, with
+`error.details.unprocessed` listing the blocked nodes.
+
+## Not implemented yet
+
+`POST /api/graphs/:id/simulate`, `/incremental` and `/benchmark` belong to later milestones.

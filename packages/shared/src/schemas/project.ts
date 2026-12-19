@@ -1,0 +1,22 @@
+import { z } from 'zod';
+
+/** Body of `POST /api/projects`. */
+export const createProjectSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Project name must not be empty')
+    .max(120, 'Project name must be at most 120 characters'),
+  description: z
+    .string()
+    .trim()
+    .max(2000, 'Description must be at most 2000 characters')
+    .default(''),
+});
+
+export type CreateProjectRequest = z.input<typeof createProjectSchema>;
+
+/** Path parameter `:id` - projects and graph versions are identified by UUIDs. */
+export const idParamSchema = z.object({
+  id: z.uuid('Id must be a valid UUID'),
+});

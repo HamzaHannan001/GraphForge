@@ -1,6 +1,6 @@
 # GraphForge Architecture
 
-> Status: reflects the repository as of the Day 2 milestone (graph engine). Sections marked
+> Status: reflects the repository as of the Day 8 milestone (persistence and REST API). Sections marked
 > _planned_ describe the agreed design for work that has not been implemented yet.
 
 ## 1. Overview
@@ -21,7 +21,7 @@ Fastify REST API (apps/api)
     +--> @graphforge/algorithms  (graph + scheduling algorithms, no dependencies)
     |
     v
-PostgreSQL (via Drizzle ORM)     [planned: Day 8]
+PostgreSQL (via Drizzle ORM)
 ```
 
 There are no microservices, queues or other distributed infrastructure; none are needed at this
@@ -91,18 +91,70 @@ real application in-process with `app.inject()`.
 Environment variables are validated once at startup with Zod (`src/config/env.ts`); a bad value
 stops the process with a readable message.
 
-Feature code is organised by module under `src/modules/` (`projects`, `graphs`, `analysis`,
-`optimizer`, `benchmarks`, `reports`). Only `health` exists today.
+Feature code is organised by module under `src/modules/`. Each module has a `*.routes.ts` file
+(HTTP: parse and validate input, call a service or repository, wrap the result) and, where needed,
+a `*.repository.ts` (SQL) or `*.service.ts` file. `projects`, `graphs`, `analysis` and `health` exist
+today; `optimizer`, `benchmarks` and `reports` are planned.
 
-## 5. Database structure _(planned: Day 8)_
+The `analysis` service is the only place where the API calls the algorithm package. It converts
+the engine's results (Maps, Sets) into the plain JSON shapes defined in `packages/shared` and
+selects what the graph view should highlight. It contains no algorithm logic.
 
-PostgreSQL through Drizzle ORM, with these tables: `users`, `projects`, `graph_versions`,
-`graph_nodes`, `graph_edges`.
+Errors are converted to the response envelope in one function (`src/errors.ts`), which also maps
+algorithm errors to HTTP statuses: unknown node 404, cyclic graph 409, invalid graph 422.
 
-- A graph version is **immutable** once created. Editing a graph creates a new version.
-- A version and all of its nodes and edges are written in a single transaction.
-- Foreign keys enforce referential integrity; deleting a project cascades to its versions, nodes
-  and edges.
+## 5. Database structure
+
+PostgreSQL through Drizzle ORM. Schema: `apps/api/src/db/schema.ts`; generated SQL migrations:
+`apps/api/drizzle/`.
+
+```
+users            (id, email, created_at)                              -- reserved; no auth in the MVP
+projects         (id, name, description, created_at)
+graph_versions   (id, project_id -> projects, version, created_at)
+graph_nodes      (id, graph_version_id -> graph_versions, name, duration, metadata, position)
+graph_edges      (id, graph_version_id -> graph_versions, source_id -> graph_nodes,
+                  target_id -> graph_nodes, position)
+```
+
+| Rule                                   | How it is enforced                                                                |
+| -------------------------------------- | --------------------------------------------------------------------------------- |
+| Version numbers are unique per project | Unique index on `(project_id, version)`                                           |
+| Node ids are unique within a graph     | Unique index on `(graph_version_id, name)`                                        |
+| No duplicate edges                     | Unique index on `(graph_version_id, source_id, target_id)`                        |
+| Edges reference existing nodes         | Foreign keys from `source_id` / `target_id` to `graph_nodes`                      |
+| Deleting a project removes everything  | `ON DELETE CASCADE` from projects to versions to nodes and edges                  |
+| Versions are immutable                 | The API has no update or delete operation for versions, nodes or edges            |
+| A version is all-or-nothing            | Version, nodes and edges are inserted in one transaction                          |
+| No two imports get the same number     | The project row is locked (`SELECT ... FOR UPDATE`) while the next number is read |
+
+`position` columns preserve the order of nodes and edges in the imported document, so an export
+returns exactly what was imported. The unique indexes double as the lookup indexes for "all
+versions of a project" and "all nodes / edges of a version".
+
+Graphs are validated by the algorithm package before anything is written; the database
+constraints are a second line of defence.
+
+### Repositories and the driver-independent database type
+
+SQL lives in `*.repository.ts` files and is written against a driver-independent `Database`
+type. Production connects with `node-postgres`. Tests use **PGlite**, a real PostgreSQL compiled
+to WebAssembly that runs inside the test process, with the same migrations applied. The
+integration tests therefore exercise the real schema, constraints and SQL without needing Docker
+or any external service, locally or in CI.
+
+### Local database
+
+`docker-compose.yml` defines a PostgreSQL 17 container on host port **5433**.
+
+```bash
+pnpm db:up        # start the container and wait until it is healthy
+pnpm db:migrate   # apply migrations
+pnpm db:down      # stop it (data is kept in a named volume)
+```
+
+After changing `schema.ts`, run `pnpm --filter @graphforge/api db:generate` to create the next
+migration file.
 
 ## 6. Graph convention
 

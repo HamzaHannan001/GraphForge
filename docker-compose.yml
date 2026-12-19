@@ -1,0 +1,25 @@
+# Local development database. Start with: pnpm db:up
+# Host port 5433 is used so it does not clash with another PostgreSQL on 5432.
+name: graphforge
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: graphforge-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: graphforge
+      POSTGRES_PASSWORD: graphforge
+      POSTGRES_DB: graphforge
+    ports:
+      - '5433:5432'
+    volumes:
+      - graphforge-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U graphforge -d graphforge']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  graphforge-pgdata:

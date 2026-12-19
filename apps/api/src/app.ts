@@ -1,12 +1,20 @@
 import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiFailure } from '@graphforge/shared';
+import type { Database } from './db/client';
 import { toErrorResponse } from './errors';
+import { graphRoutes } from './modules/graphs/graphs.routes';
 import { healthRoutes } from './modules/health/health.routes';
+import { projectRoutes } from './modules/projects/projects.routes';
 
 export interface BuildAppOptions {
   /** Origin allowed to call the API from a browser. */
   corsOrigin: string;
+  /**
+   * Database to serve project and graph routes from. When omitted, only the
+   * routes that need no storage (health) are registered.
+   */
+  db?: Database;
   /** Enable request logging (off in tests to keep output readable). */
   logger?: boolean;
 }
@@ -17,7 +25,11 @@ export interface BuildAppOptions {
  * real app in-process through `app.inject()`.
  */
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
-  const app = Fastify({ logger: options.logger ?? false });
+  const app = Fastify({
+    logger: options.logger ?? false,
+    // A 25,000-node graph document is a few megabytes of JSON.
+    bodyLimit: 10 * 1024 * 1024,
+  });
 
   await app.register(cors, { origin: options.corsOrigin });
 
@@ -42,6 +54,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   await app.register(healthRoutes);
+  if (options.db !== undefined) {
+    await app.register(projectRoutes, { db: options.db });
+    await app.register(graphRoutes, { db: options.db });
+  }
 
   return app;
 }

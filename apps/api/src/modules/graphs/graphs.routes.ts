@@ -1,0 +1,63 @@
+import { buildGraph, type Graph } from '@graphforge/algorithms';
+import { idParamSchema, traverseRequestSchema, type GraphVersionDetail } from '@graphforge/shared';
+import type { FastifyInstance } from 'fastify';
+import type { Database } from '../../db/client';
+import { AppError } from '../../errors';
+import { ok, parseInput } from '../../http';
+import {
+  analyseCriticalPath,
+  analyseCycles,
+  analyseStatistics,
+  analyseTopologicalSort,
+  analyseTraversal,
+  analyseValidation,
+} from '../analysis/analysis.service';
+import { getGraphVersion } from './graphs.repository';
+
+export async function graphRoutes(app: FastifyInstance, options: { db: Database }) {
+  const { db } = options;
+
+  async function loadVersion(params: unknown): Promise<GraphVersionDetail> {
+    const { id } = parseInput(idParamSchema, params);
+    const version = await getGraphVersion(db, id);
+    if (version === null) {
+      throw AppError.notFound('Graph');
+    }
+    return version;
+  }
+
+  /** Loads a stored graph and hands it to the algorithm engine. */
+  async function loadGraph(params: unknown): Promise<Graph> {
+    return buildGraph((await loadVersion(params)).graph);
+  }
+
+  // Retrieve a graph version. Its `graph` field is the export document.
+  app.get('/api/graphs/:id', async (request) => ok(await loadVersion(request.params)));
+
+  app.post('/api/graphs/:id/validate', async (request) => {
+    const version = await loadVersion(request.params);
+    const validation = analyseValidation(version.graph);
+    return ok({
+      ...validation,
+      statistics: validation.valid ? analyseStatistics(buildGraph(version.graph)) : null,
+    });
+  });
+
+  app.post('/api/graphs/:id/traverse', async (request) => {
+    const { algorithm, start } = parseInput(traverseRequestSchema, request.body);
+    const graph = await loadGraph(request.params);
+    return ok(analyseTraversal(graph, algorithm, start));
+  });
+
+  app.post('/api/graphs/:id/topological-sort', async (request) =>
+    ok(analyseTopologicalSort(await loadGraph(request.params))),
+  );
+
+  app.post('/api/graphs/:id/cycles', async (request) =>
+    ok(analyseCycles(await loadGraph(request.params))),
+  );
+
+  app.post('/api/graphs/:id/critical-path', async (request) =>
+    ok(analyseCriticalPath(await loadGraph(request.params))),
+  );
+}
