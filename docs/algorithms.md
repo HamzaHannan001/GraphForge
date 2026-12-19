@@ -695,6 +695,66 @@ can never fall below `C`, so the curve flattens; that point is the number of wor
 paying for. The curve is not guaranteed to fall steadily: list scheduling has known anomalies
 in which an extra worker makes the schedule slightly longer.
 
+## 9. Incremental rebuild analysis
+
+Source: `packages/algorithms/src/incremental/incremental-rebuild.ts`.
+
+When a few modules change, rebuilding everything wastes time. The question is: exactly which
+tasks must run again?
+
+### What a change invalidates (`impactAnalysis`)
+
+An edge `A -> B` means B depends on A. If A changes, B's result is out of date, and so is
+everything that depends on B. So the affected set is the changed nodes plus everything
+reachable from them.
+
+Method: **multi-source breadth-first search**. All changed nodes are put in the queue at
+distance 0, and the search then runs as an ordinary BFS. Each node is visited once, however
+many changed nodes can reach it, and the recorded distance is to the nearest changed node.
+This is one O(V + E) pass, instead of one search per changed node.
+
+Why everything else can be reused: a node that is not reached has no path from any changed
+node. None of its prerequisites, direct or indirect, changed, so its previous result is still
+correct.
+
+Example (specification graph), `AUTH` changed:
+
+```
+DB -> AUTH -> DASH          affected:   AUTH (changed), DASH (downstream)
+DB -> ANALYTICS -> REPORT   unaffected: DB, ANALYTICS, REPORT
+```
+
+### Scheduling the rebuild (`incrementalRebuild`)
+
+The rebuild is scheduled on the **induced subgraph**: the affected nodes and the edges between
+them. Leaving out the other nodes is correct because of how the affected set is built. Take
+any affected node and one of its prerequisites:
+
+- if the prerequisite is affected, it is in the subgraph and so is the edge, so the order is
+  respected;
+- if the prerequisite is unaffected, it is already built and available from time 0, so it
+  constrains nothing.
+
+The function then simulates both the full build and the rebuild with the same workers and
+strategy, and reports the tasks skipped, the work saved and the time saved.
+
+For the example on 2 workers: the full build takes 23; rebuilding `AUTH` (8) then `DASH` (10)
+takes 18. Three tasks and 23 units of work are skipped, and the build finishes 5 units sooner.
+
+Work saved is exact. Time saved is measured, not guaranteed: on one worker it equals the work
+saved, but with several workers a heuristic scheduler can in rare cases produce a longer
+schedule for fewer tasks (Graham's anomalies), so the figure is reported as it comes out.
+
+### Edge cases
+
+- No changed nodes: nothing to rebuild; the whole build is saved.
+- A changed root: everything downstream is affected, possibly the whole graph.
+- A changed leaf: only that node.
+- Unknown node id: `VERTEX_NOT_FOUND`.
+- Cyclic graph: `impactAnalysis` still works (a cycle containing a changed node is affected as
+  a whole). `incrementalRebuild` raises `CYCLE_DETECTED`, because a cyclic graph cannot be built
+  and so has no previous results to reuse.
+
 ## Result types for visualisation
 
 `packages/shared/src/types/analysis.ts` defines the JSON shapes in which analysis results will

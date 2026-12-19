@@ -1,10 +1,18 @@
 import {
   compareStrategies,
+  incrementalRebuild,
+  inducedSubgraph,
   workerScaling,
   type Graph,
   type SimulationResult,
 } from '@graphforge/algorithms';
-import type { SimulateRequest, SimulationAnalysis, StrategySimulation } from '@graphforge/shared';
+import type {
+  IncrementalAnalysis,
+  IncrementalRequest,
+  SimulateRequest,
+  SimulationAnalysis,
+  StrategySimulation,
+} from '@graphforge/shared';
 
 /**
  * Bridge between the scheduling engine and the HTTP layer. As in the analysis
@@ -39,5 +47,46 @@ export function analyseSimulation(graph: Graph, request: SimulateRequest): Simul
               (point) => point.makespan,
             ),
           })),
+  };
+}
+
+/**
+ * @throws GraphError VERTEX_NOT_FOUND if a changed node is not in the graph.
+ * @throws GraphError CYCLE_DETECTED if the graph is cyclic.
+ */
+export function analyseIncremental(graph: Graph, request: IncrementalRequest): IncrementalAnalysis {
+  const { workers, strategy } = request;
+  const result = incrementalRebuild(graph, request.changed, { workers, strategy });
+  const { impact, full, incremental } = result;
+  const changed = new Set(impact.changed);
+
+  return {
+    changed: impact.changed,
+    affected: result.rebuildOrder.map((id) => ({
+      id,
+      duration: graph.getDuration(id),
+      reason: changed.has(id) ? 'changed' : 'downstream',
+      distance: impact.distanceOf.get(id)!,
+    })),
+    unaffected: impact.unaffected,
+    full: {
+      taskCount: graph.vertexCount,
+      totalWork: full.metrics.totalWork,
+      makespan: full.metrics.makespan,
+    },
+    incremental: {
+      taskCount: impact.affected.length,
+      totalWork: incremental.metrics.totalWork,
+      makespan: incremental.metrics.makespan,
+      criticalPathLength: incremental.metrics.criticalPathLength,
+    },
+    savings: { ...result.savings },
+    workers,
+    strategy,
+    tasks: incremental.schedule.tasks.map((task) => ({ ...task })),
+    highlight: {
+      nodes: impact.affected,
+      edges: inducedSubgraph(graph, new Set(impact.affected)).edges(),
+    },
   };
 }

@@ -175,3 +175,79 @@ describe('POST /api/graphs/:id/simulate', () => {
     expect((await post('/api/graphs/nope/simulate', { workers: 2 })).statusCode).toBe(400);
   });
 });
+
+describe('POST /api/graphs/:id/incremental', () => {
+  it('reports what a change invalidates and what it saves', async () => {
+    const response = await post(`/api/graphs/${specId}/incremental`, {
+      changed: ['AUTH'],
+      workers: 2,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data).toEqual({
+      changed: ['AUTH'],
+      affected: [
+        { id: 'AUTH', duration: 8, reason: 'changed', distance: 0 },
+        { id: 'DASH', duration: 10, reason: 'downstream', distance: 1 },
+      ],
+      unaffected: ['DB', 'ANALYTICS', 'REPORT'],
+      full: { taskCount: 5, totalWork: 41, makespan: 23 },
+      incremental: { taskCount: 2, totalWork: 18, makespan: 18, criticalPathLength: 18 },
+      savings: { tasksSkipped: 3, workSaved: 23, timeSaved: 5, timeSavedFraction: 5 / 23 },
+      workers: 2,
+      strategy: 'critical-path-first',
+      tasks: [
+        { id: 'AUTH', worker: 0, duration: 8, readyAt: 0, start: 0, finish: 8 },
+        { id: 'DASH', worker: 0, duration: 10, readyAt: 8, start: 8, finish: 18 },
+      ],
+      highlight: { nodes: ['AUTH', 'DASH'], edges: [{ from: 'AUTH', to: 'DASH' }] },
+    });
+  });
+
+  it('defaults to one worker, and accepts several changed nodes and duplicates', async () => {
+    const response = await post(`/api/graphs/${specId}/incremental`, {
+      changed: ['ANALYTICS', 'AUTH', 'AUTH'],
+    });
+    const { data } = response.json();
+    expect(data.workers).toBe(1);
+    expect(data.changed).toEqual(['AUTH', 'ANALYTICS']);
+    expect(data.affected.map((node: { id: string }) => node.id)).toEqual([
+      'AUTH',
+      'ANALYTICS',
+      'DASH',
+      'REPORT',
+    ]);
+    expect(data.full.makespan).toBe(41);
+    expect(data.incremental.makespan).toBe(36);
+    expect(data.savings.timeSaved).toBe(5);
+  });
+
+  it('returns 404 for an unknown node and 409 for a cyclic graph', async () => {
+    const unknown = await post(`/api/graphs/${specId}/incremental`, { changed: ['GHOST'] });
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json().error.code).toBe('VERTEX_NOT_FOUND');
+    const cyclic = await post(`/api/graphs/${cyclicId}/incremental`, { changed: ['A'] });
+    expect(cyclic.statusCode).toBe(409);
+    expect(cyclic.json().error.code).toBe('CYCLE_DETECTED');
+  });
+
+  it('returns 400 for an invalid request', async () => {
+    const invalid = [
+      {},
+      { changed: [] },
+      { changed: 'AUTH' },
+      { changed: ['  '] },
+      { changed: ['AUTH'], workers: 0 },
+      { changed: ['AUTH'], strategy: 'magic' },
+    ];
+    for (const body of invalid) {
+      const response = await post(`/api/graphs/${specId}/incremental`, body);
+      expect(response.statusCode, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it('returns 404 for an unknown graph', async () => {
+    const response = await post(`/api/graphs/${MISSING_ID}/incremental`, { changed: ['A'] });
+    expect(response.statusCode).toBe(404);
+    expect(response.json().error.code).toBe('NOT_FOUND');
+  });
+});

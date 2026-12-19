@@ -1,6 +1,7 @@
 import { buildGraph, type Graph } from '@graphforge/algorithms';
 import {
   idParamSchema,
+  incrementalRequestSchema,
   simulateRequestSchema,
   traverseRequestSchema,
   type GraphVersionDetail,
@@ -17,7 +18,7 @@ import {
   analyseTraversal,
   analyseValidation,
 } from '../analysis/analysis.service';
-import { analyseSimulation } from '../optimizer/optimizer.service';
+import { analyseIncremental, analyseSimulation } from '../optimizer/optimizer.service';
 import { getGraphVersion } from './graphs.repository';
 
 export async function graphRoutes(app: FastifyInstance, options: { db: Database }) {
@@ -72,5 +73,12 @@ export async function graphRoutes(app: FastifyInstance, options: { db: Database 
     const body = parseInput(simulateRequestSchema, request.body);
     const graph = await loadGraph(request.params);
     return ok(analyseSimulation(graph, body));
+  });
+
+  // What must be rebuilt after some nodes change, and how much time that saves.
+  app.post('/api/graphs/:id/incremental', async (request) => {
+    const body = parseInput(incrementalRequestSchema, request.body);
+    const graph = await loadGraph(request.params);
+    return ok(analyseIncremental(graph, body));
   });
 }

@@ -279,3 +279,26 @@ are provably within a factor `2 - 1/m` of optimal.
 
 The API limits both S (4 strategies) and k (64 workers), so a request costs at most a constant
 multiple of one schedule.
+
+## 9. Incremental rebuild analysis
+
+### `impactAnalysis`
+
+**O(V + E) time, O(V) auxiliary space.**
+
+- The search enqueues each affected vertex once and reads each of its outgoing edges once:
+  O(|affected| + edges leaving affected vertices). When the change is small and local, this is
+  far less than the whole graph.
+- Listing the affected and unaffected vertices in graph order is one O(V) pass.
+
+A separate BFS from each of k changed vertices would cost O(k * (V + E)). The multi-source
+search costs the same as a single BFS regardless of k.
+
+### `inducedSubgraph`
+
+O(V + E): one pass over the vertices and one over the edges leaving kept vertices.
+
+### `incrementalRebuild`
+
+**O(V log V + E) time, O(V + E) auxiliary space**: impact analysis and subgraph O(V + E), plus
+two schedule simulations (full build and rebuild) at O(V log V + E) each.

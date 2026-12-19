@@ -37,6 +37,14 @@ export {
   type SchedulingStrategy,
 } from './scheduling/types';
 export {
+  impactAnalysis,
+  incrementalRebuild,
+  inducedSubgraph,
+  type ImpactResult,
+  type IncrementalRebuildResult,
+  type RebuildSavings,
+} from './incremental/incremental-rebuild';
+export {
   buildGraph,
   validateGraphData,
   type GraphIssue,

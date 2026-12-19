@@ -311,6 +311,42 @@ that can still be executed, and `unprocessed` lists the nodes blocked by a circu
 - `scaling` is `null` unless `scalingUpTo` was sent. `makespans[i]` is for `i + 1` workers.
 - `409 CYCLE_DETECTED` for a cyclic graph.
 
+### `POST /api/graphs/:id/incremental` - incremental rebuild analysis
+
+| Body field | Type     | Rules                                                       |
+| ---------- | -------- | ----------------------------------------------------------- |
+| `changed`  | string[] | Required, at least one node id. Duplicates are ignored      |
+| `workers`  | integer  | Optional, 1 to 64. Default 1                                |
+| `strategy` | string   | Optional scheduling strategy. Default `critical-path-first` |
+
+```json
+{
+  "changed": ["AUTH"],
+  "affected": [
+    { "id": "AUTH", "duration": 8, "reason": "changed", "distance": 0 },
+    { "id": "DASH", "duration": 10, "reason": "downstream", "distance": 1 }
+  ],
+  "unaffected": ["DB", "ANALYTICS", "REPORT"],
+  "full": { "taskCount": 5, "totalWork": 41, "makespan": 23 },
+  "incremental": { "taskCount": 2, "totalWork": 18, "makespan": 18, "criticalPathLength": 18 },
+  "savings": { "tasksSkipped": 3, "workSaved": 23, "timeSaved": 5, "timeSavedFraction": 0.2174 },
+  "workers": 2,
+  "strategy": "critical-path-first",
+  "tasks": [{ "id": "AUTH", "worker": 0, "duration": 8, "readyAt": 0, "start": 0, "finish": 8 }],
+  "highlight": { "nodes": ["AUTH", "DASH"], "edges": [{ "from": "AUTH", "to": "DASH" }] }
+}
+```
+
+- `affected` is every node that must be rebuilt, in a valid rebuild order. `distance` is the
+  fewest dependency steps from a changed node.
+- `unaffected` nodes have no changed prerequisite, direct or indirect; their previous results
+  can be reused.
+- `full` and `incremental` use the same workers and strategy, so the saving is like for like.
+- `timeSaved` is reported as measured. With two or more workers it can, rarely, be negative:
+  a heuristic scheduler may take longer on fewer tasks.
+- `404 VERTEX_NOT_FOUND` if a changed node is not in the graph; `409 CYCLE_DETECTED` for a
+  cyclic graph.
+
 ## Dashboard
 
 ### `GET /api/dashboard`
@@ -348,4 +384,4 @@ graph version of each project.
 
 ## Not implemented yet
 
-`POST /api/graphs/:id/incremental` and `/benchmark` belong to later milestones.
+`POST /api/graphs/:id/benchmark` belongs to a later milestone.
