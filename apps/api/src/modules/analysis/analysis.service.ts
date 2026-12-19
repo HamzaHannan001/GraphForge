@@ -124,6 +124,18 @@ export function analyseCriticalPath(graph: Graph): CriticalPathAnalysis {
 }
 
 export function analyseStatistics(graph: Graph): GraphStatistics {
+  return analyseOverview(graph).statistics;
+}
+
+/**
+ * Statistics plus the dependency levels (`levels[d]` = tasks of depth d), which
+ * the graph view uses to place each task below all of its prerequisites.
+ * `levels` is `null` for a cyclic graph, where depth is undefined.
+ */
+export function analyseOverview(graph: Graph): {
+  statistics: GraphStatistics;
+  levels: string[][] | null;
+} {
   const vertices = graph.vertices();
   const withPrerequisite = new Set<string>();
   let totalDuration = 0;
@@ -140,7 +152,7 @@ export function analyseStatistics(graph: Graph): GraphStatistics {
   const isAcyclic = cyclicComponentCount === 0;
   const depth = isAcyclic ? dependencyDepth(graph) : null;
 
-  return {
+  const statistics: GraphStatistics = {
     nodeCount: graph.vertexCount,
     edgeCount: graph.edgeCount,
     totalDuration,
@@ -151,4 +163,5 @@ export function analyseStatistics(graph: Graph): GraphStatistics {
     sourceCount: vertices.length - withPrerequisite.size,
     sinkCount,
   };
+  return { statistics, levels: depth?.levels ?? null };
 }

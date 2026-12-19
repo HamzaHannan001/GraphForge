@@ -30,11 +30,11 @@ const { data, error, status, refresh } = useAsyncData(
   async () => {
     const [version, validation] = await Promise.all([
       api.get<GraphVersionDetail>(`/api/graphs/${graphId.value}`),
-      api.post<GraphValidationAnalysis & { statistics: GraphStatistics }>(
-        `/api/graphs/${graphId.value}/validate`,
-      ),
+      api.post<
+        GraphValidationAnalysis & { statistics: GraphStatistics; levels: string[][] | null }
+      >(`/api/graphs/${graphId.value}/validate`),
     ]);
-    return { version, statistics: validation.statistics };
+    return { version, statistics: validation.statistics, levels: validation.levels };
   },
   { server: false, lazy: true, watch: [graphId] },
 );
@@ -329,6 +329,7 @@ const inputClass =
               :selected-node="selectedNode"
               :selected-edge="selectedEdge"
               :arrangement="data.statistics.isAcyclic ? 'layered' : 'circle'"
+              :levels="data.levels"
               @select-node="selectedNode = $event"
               @select-edge="selectedEdge = $event"
             />

@@ -16,9 +16,9 @@ import { ok, parseInput } from '../../http';
 import {
   analyseCriticalPath,
   analyseCycles,
-  analyseStatistics,
   analyseTopologicalSort,
   analyseTraversal,
+  analyseOverview,
   analyseValidation,
 } from '../analysis/analysis.service';
 import { benchmarkGraph } from '../benchmarks/benchmarks.service';
@@ -53,9 +53,11 @@ export async function graphRoutes(app: FastifyInstance, options: { db: Database 
   app.post('/api/graphs/:id/validate', async (request) => {
     const version = await loadVersion(request.params);
     const validation = analyseValidation(version.graph);
+    const overview = validation.valid ? analyseOverview(buildGraph(version.graph)) : null;
     return ok({
       ...validation,
-      statistics: validation.valid ? analyseStatistics(buildGraph(version.graph)) : null,
+      statistics: overview?.statistics ?? null,
+      levels: overview?.levels ?? null,
     });
   });
 

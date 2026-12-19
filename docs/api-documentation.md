@@ -176,12 +176,15 @@ Returns the `GraphVersionSummary` fields plus `graph`, the graph document exactl
     "averageDepth": 1.2,
     "sourceCount": 1,
     "sinkCount": 2
-  }
+  },
+  "levels": [["DB"], ["AUTH", "ANALYTICS"], ["DASH", "REPORT"]]
 }
 ```
 
 `maxDepth` and `averageDepth` are `null` for a cyclic graph. `sourceCount` is the number of
-tasks without prerequisites, `sinkCount` the number of tasks nothing depends on.
+tasks without prerequisites, `sinkCount` the number of tasks nothing depends on. `levels[d]` lists
+the tasks whose longest chain of prerequisites has `d` edges (the graph view draws one row per
+level); it is `null` for a cyclic graph. `statistics` and `levels` are `null` when `valid` is false.
 
 ### `POST /api/graphs/:id/traverse` - BFS / DFS
 

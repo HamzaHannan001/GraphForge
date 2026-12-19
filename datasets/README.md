@@ -38,3 +38,17 @@ Format (an edge `from -> to` means `from` must finish before `to` can begin):
 
 The larger benchmark sizes from the specification (10,000 and 25,000 nodes) are generated on
 demand by the benchmark runner instead of being committed.
+
+## Demonstration graph
+
+`demo.json` is the one file here that is written by hand: the build of a shop platform with 41
+modules and 89 dependencies, from `config` to `release`. Durations are minutes. It is the graph
+used for the demonstration (see `docs/user-guide.md`) and by the browser test
+`apps/web/tests/e2e/06-demonstration.spec.ts`.
+
+| Figure                  | Value                                                                                                                                                |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Total work (one worker) | 309                                                                                                                                                  |
+| Critical path length    | 88                                                                                                                                                   |
+| Critical path           | config, logger, db-client, db-migrations, orm-models, catalog-service, pricing-service, cart-service, order-service, api-gateway, e2e-tests, release |
+| Longest chain, in edges | 12                                                                                                                                                   |

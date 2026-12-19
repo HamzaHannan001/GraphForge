@@ -313,10 +313,14 @@ describe('analysis endpoints', () => {
         sourceCount: 1,
         sinkCount: 2,
       },
+      // Tasks by dependency depth; the graph view draws one row per level.
+      levels: [['DB'], ['AUTH', 'ANALYTICS'], ['DASH', 'REPORT']],
     });
     const cyclic = await post(`/api/graphs/${cyclicId}/validate`);
     expect(cyclic.json().data.valid).toBe(true);
     expect(cyclic.json().data.statistics.isAcyclic).toBe(false);
+    // Depth is undefined when there is a cycle.
+    expect(cyclic.json().data.levels).toBeNull();
   });
 
   it('traverse: BFS and DFS from a start node', async () => {

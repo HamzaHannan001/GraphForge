@@ -19,6 +19,12 @@ const props = withDefaults(
      * no top, so the caller asks for a circle when the API reports one.
      */
     arrangement?: 'layered' | 'circle';
+    /**
+     * Dependency levels computed by the API: `levels[d]` holds the ids of the
+     * nodes whose longest chain of prerequisites has d edges. When given, the
+     * layered arrangement puts level d on row d, so every edge points down.
+     */
+    levels?: string[][] | null;
   }>(),
   {
     highlight: null,
@@ -26,6 +32,7 @@ const props = withDefaults(
     selectedNode: null,
     selectedEdge: null,
     arrangement: 'layered',
+    levels: null,
   },
 );
 
@@ -81,10 +88,80 @@ function toElements(graph: GraphInput): ElementDefinition[] {
   ];
 }
 
+const ROW_GAP = 66;
+const COLUMN_GAP = 28;
+
+/**
+ * Positions for the layered arrangement, from the API's dependency levels.
+ * Only drawing decisions are made here: the order of the nodes within a row
+ * (each node near the average position of its prerequisites, which keeps
+ * edges short) and the spacing. Returns null when the levels do not describe
+ * the drawn graph, for example while it has unsaved edits.
+ */
+function layeredPositions(): Map<string, { x: number; y: number }> | null {
+  const levels = props.levels;
+  if (levels === null) return null;
+  const drawn = new Set(props.graph.nodes.map((node) => node.id));
+  let placed = 0;
+  for (const level of levels) {
+    for (const id of level) {
+      if (!drawn.has(id)) return null;
+      placed += 1;
+    }
+  }
+  if (placed !== drawn.size) return null;
+
+  const prerequisites = new Map<string, string[]>();
+  for (const edge of props.graph.edges) {
+    const list = prerequisites.get(edge.to);
+    if (list === undefined) prerequisites.set(edge.to, [edge.from]);
+    else list.push(edge.from);
+  }
+  // Same box width as in toElements, plus the node padding.
+  const boxWidth = new Map(
+    props.graph.nodes.map((node) => [
+      node.id,
+      Math.max(node.id.length, String(node.duration).length, 3) * 7 + 16,
+    ]),
+  );
+
+  const positions = new Map<string, { x: number; y: number }>();
+  levels.forEach((level, row) => {
+    const preferred = new Map<string, number>();
+    level.forEach((id, index) => {
+      const above = (prerequisites.get(id) ?? []).flatMap((from) => {
+        const position = positions.get(from);
+        return position === undefined ? [] : [position.x];
+      });
+      preferred.set(
+        id,
+        above.length === 0 ? index : above.reduce((sum, x) => sum + x, 0) / above.length,
+      );
+    });
+    const ordered = [...level].sort((a, b) => preferred.get(a)! - preferred.get(b)!);
+    const rowWidth =
+      ordered.reduce((sum, id) => sum + boxWidth.get(id)!, 0) + COLUMN_GAP * (ordered.length - 1);
+    let x = -rowWidth / 2;
+    for (const id of ordered) {
+      const width = boxWidth.get(id)!;
+      positions.set(id, { x: x + width / 2, y: row * ROW_GAP });
+      x += width + COLUMN_GAP;
+    }
+  });
+  return positions;
+}
+
 function runLayout() {
   if (cy === null) return;
+  const layered = props.arrangement === 'layered' ? layeredPositions() : null;
   if (props.arrangement === 'circle') {
     cy.layout({ name: 'circle', padding: 24, animate: false }).run();
+  } else if (layered !== null) {
+    cy.batch(() => {
+      cy!.nodes().forEach((node) => {
+        node.position(layered.get(node.data('key') as string)!);
+      });
+    });
   } else {
     cy.layout({
       name: 'breadthfirst',
@@ -187,7 +264,7 @@ onMounted(async () => {
             'text-wrap': 'wrap',
             'text-valign': 'center',
             'text-halign': 'center',
-            'min-zoomed-font-size': 7,
+            'min-zoomed-font-size': 5,
           },
         },
         {
@@ -201,7 +278,7 @@ onMounted(async () => {
             'curve-style': 'bezier',
           },
         },
-        { selector: '.dim', style: { opacity: 0.22 } },
+        { selector: '.dim', style: { opacity: 0.3 } },
         { selector: 'node.hl', style: { 'border-width': 2 } },
         { selector: 'edge.hl', style: { width: 3 } },
         { selector: 'node.hl-accent', style: { 'border-color': COLOR.accent } },
@@ -270,7 +347,7 @@ watch(
 </script>
 
 <template>
-  <div class="relative h-[34rem] overflow-hidden rounded-lg border border-line bg-canvas">
+  <div class="relative h-[40rem] overflow-hidden rounded-lg border border-line bg-canvas">
     <!-- Sized with h-full, not absolute positioning: Cytoscape sets `position: relative` on its container. -->
     <div ref="container" class="h-full w-full" role="img" aria-label="Dependency graph" />
     <p v-if="failed" class="absolute inset-x-0 top-4 text-center text-sm text-bad" role="alert">
