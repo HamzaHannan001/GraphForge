@@ -251,3 +251,128 @@ describe('POST /api/graphs/:id/incremental', () => {
     expect(response.json().error.code).toBe('NOT_FOUND');
   });
 });
+
+describe('POST /api/graphs/:id/what-if', () => {
+  const cpf2 = { workers: 2, strategy: 'critical-path-first' };
+
+  it('compares a slower task against the stored graph', async () => {
+    const response = await post(`/api/graphs/${specId}/what-if`, {
+      baseline: cpf2,
+      scenario: { ...cpf2, durations: [{ id: 'ANALYTICS', duration: 20 }] },
+    });
+    expect(response.statusCode).toBe(200);
+    const { data } = response.json();
+    expect(data.baseline.metrics.makespan).toBe(23);
+    expect(data.modified.metrics.makespan).toBe(31);
+    expect(data.delta).toMatchObject({ makespan: 8, totalWork: 8, criticalPathLength: 8 });
+    expect(data.criticalPath).toEqual({
+      before: ['DB', 'AUTH', 'DASH'],
+      after: ['DB', 'ANALYTICS', 'REPORT'],
+      changed: true,
+    });
+    expect(data.changedDurations).toEqual(['ANALYTICS']);
+    expect(data.differenceCount).toBe(data.differences.length);
+    // Largest finish shift first.
+    expect(
+      data.differences
+        .slice(0, 2)
+        .map((d: { id: string }) => d.id)
+        .sort(),
+    ).toEqual(['ANALYTICS', 'REPORT']);
+    expect(data.differences[0].finishShift).toBe(8);
+    expect(
+      data.modified.tasks.find((task: { id: string }) => task.id === 'ANALYTICS').duration,
+    ).toBe(20);
+  });
+
+  it('does not change the stored graph', async () => {
+    const stored = (await app.inject({ method: 'GET', url: `/api/graphs/${specId}` })).json().data;
+    expect(
+      stored.graph.nodes.find((node: { id: string }) => node.id === 'ANALYTICS').duration,
+    ).toBe(12);
+  });
+
+  it('compares worker counts and strategies without duration changes', async () => {
+    const response = await post(`/api/graphs/${chainId}/what-if`, {
+      baseline: { workers: 2, strategy: 'fifo' },
+      scenario: { workers: 2, strategy: 'critical-path-first' },
+    });
+    const { data } = response.json();
+    expect(data.baseline.strategy).toBe('fifo');
+    expect(data.modified.strategy).toBe('critical-path-first');
+    expect(data.delta.makespan).toBe(-2);
+    expect(data.changedDurations).toEqual([]);
+    expect(data.criticalPath.changed).toBe(false);
+  });
+
+  it('reports no differences for identical configurations', async () => {
+    const response = await post(`/api/graphs/${specId}/what-if`, {
+      baseline: cpf2,
+      scenario: cpf2,
+    });
+    const { data } = response.json();
+    expect(data.delta.makespan).toBe(0);
+    expect(data.differenceCount).toBe(0);
+    expect(data.differences).toEqual([]);
+  });
+
+  it('works on an empty graph', async () => {
+    const response = await post(`/api/graphs/${emptyId}/what-if`, {
+      baseline: cpf2,
+      scenario: cpf2,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data.modified.metrics.makespan).toBe(0);
+  });
+
+  it('returns 404 for an unknown node and 409 for a cyclic graph', async () => {
+    const unknown = await post(`/api/graphs/${specId}/what-if`, {
+      baseline: cpf2,
+      scenario: { ...cpf2, durations: [{ id: 'GHOST', duration: 1 }] },
+    });
+    expect(unknown.statusCode).toBe(404);
+    expect(unknown.json().error.code).toBe('VERTEX_NOT_FOUND');
+    const cyclic = await post(`/api/graphs/${cyclicId}/what-if`, {
+      baseline: cpf2,
+      scenario: cpf2,
+    });
+    expect(cyclic.statusCode).toBe(409);
+    expect(cyclic.json().error.code).toBe('CYCLE_DETECTED');
+  });
+
+  it('returns 400 for an invalid request', async () => {
+    const invalid = [
+      {},
+      { baseline: cpf2 },
+      { baseline: cpf2, scenario: { workers: 0, strategy: 'fifo' } },
+      { baseline: cpf2, scenario: { workers: 65, strategy: 'fifo' } },
+      { baseline: { workers: 2, strategy: 'magic' }, scenario: cpf2 },
+      { baseline: cpf2, scenario: { ...cpf2, durations: [{ id: 'DB', duration: -1 }] } },
+      { baseline: cpf2, scenario: { ...cpf2, durations: [{ id: 'DB', duration: '5' }] } },
+      { baseline: cpf2, scenario: { ...cpf2, durations: [{ id: '  ', duration: 1 }] } },
+      {
+        baseline: cpf2,
+        scenario: {
+          ...cpf2,
+          durations: [
+            { id: 'DB', duration: 1 },
+            { id: 'DB', duration: 2 },
+          ],
+        },
+      },
+    ];
+    for (const body of invalid) {
+      const response = await post(`/api/graphs/${specId}/what-if`, body);
+      expect(response.statusCode, JSON.stringify(body)).toBe(400);
+      expect(response.json().error.code).toBe('VALIDATION_ERROR');
+    }
+  });
+
+  it('returns 404 for an unknown graph', async () => {
+    const response = await post(`/api/graphs/${MISSING_ID}/what-if`, {
+      baseline: cpf2,
+      scenario: cpf2,
+    });
+    expect(response.statusCode).toBe(404);
+  });
+});

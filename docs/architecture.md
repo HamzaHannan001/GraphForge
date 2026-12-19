@@ -93,12 +93,13 @@ stops the process with a readable message.
 
 Feature code is organised by module under `src/modules/`. Each module has a `*.routes.ts` file
 (HTTP: parse and validate input, call a service or repository, wrap the result) and, where needed,
-a `*.repository.ts` (SQL) or `*.service.ts` file. `projects`, `graphs`, `analysis` and `health` exist
-`optimizer`, `benchmarks` and `reports`.
+a `*.repository.ts` (SQL) or `*.service.ts` file. The modules are `projects`,
+`graphs`, `analysis`, `optimizer`, `benchmarks`, `reports` and `health`.
 
-The `analysis` service is the only place where the API calls the algorithm package. It converts
-the engine's results (Maps, Sets) into the plain JSON shapes defined in `packages/shared` and
-selects what the graph view should highlight. It contains no algorithm logic.
+The service files (`analysis`, `optimizer`, `benchmarks`) are the only places where the API
+calls the algorithm package. They convert the engine's results (Maps, Sets) into the plain JSON
+shapes defined in `packages/shared` and select what the graph view should highlight. They
+contain no algorithm logic.
 
 Errors are converted to the response envelope in one function (`src/errors.ts`), which also maps
 algorithm errors to HTTP statuses: unknown node 404, cyclic graph 409, invalid graph 422.

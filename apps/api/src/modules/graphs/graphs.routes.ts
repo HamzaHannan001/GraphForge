@@ -5,6 +5,7 @@ import {
   incrementalRequestSchema,
   simulateRequestSchema,
   traverseRequestSchema,
+  whatIfRequestSchema,
   type GraphVersionDetail,
 } from '@graphforge/shared';
 import type { FastifyInstance } from 'fastify';
@@ -20,7 +21,11 @@ import {
   analyseValidation,
 } from '../analysis/analysis.service';
 import { benchmarkGraph } from '../benchmarks/benchmarks.service';
-import { analyseIncremental, analyseSimulation } from '../optimizer/optimizer.service';
+import {
+  analyseIncremental,
+  analyseSimulation,
+  analyseWhatIf,
+} from '../optimizer/optimizer.service';
 import { getGraphVersion } from './graphs.repository';
 
 export async function graphRoutes(app: FastifyInstance, options: { db: Database }) {
@@ -82,6 +87,13 @@ export async function graphRoutes(app: FastifyInstance, options: { db: Database 
     const body = parseInput(incrementalRequestSchema, request.body);
     const graph = await loadGraph(request.params);
     return ok(analyseIncremental(graph, body));
+  });
+
+  // Compare the schedule under two configurations; the stored graph is not changed.
+  app.post('/api/graphs/:id/what-if', async (request) => {
+    const body = parseInput(whatIfRequestSchema, request.body);
+    const graph = await loadGraph(request.params);
+    return ok(analyseWhatIf(graph, body));
   });
 
   // Time the algorithms on this graph, inside the server process (no HTTP or database time).

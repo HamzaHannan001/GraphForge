@@ -288,6 +288,7 @@ const inputClass =
           </UiBadge>
           <UiButton @click="downloadJson">Export JSON</UiButton>
           <UiButton :to="`/graphs/${data.version.id}/benchmark`">Benchmark</UiButton>
+          <UiButton :to="`/graphs/${data.version.id}/what-if`">What-if</UiButton>
           <UiButton variant="primary" :to="`/graphs/${data.version.id}/optimize`">
             Optimization Lab
           </UiButton>

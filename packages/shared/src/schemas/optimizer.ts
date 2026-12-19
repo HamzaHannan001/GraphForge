@@ -49,3 +49,36 @@ export const incrementalRequestSchema = z.object({
 });
 
 export type IncrementalRequest = z.infer<typeof incrementalRequestSchema>;
+
+const scenarioSettingsSchema = z.object({
+  workers: workerCountSchema,
+  strategy: schedulingStrategySchema,
+});
+
+/** Body of `POST /api/graphs/:id/what-if`. */
+export const whatIfRequestSchema = z.object({
+  /** The configuration to compare against. */
+  baseline: scenarioSettingsSchema,
+  /** The configuration to try. */
+  scenario: scenarioSettingsSchema.extend({
+    /** New durations for some tasks; the stored graph is not changed. */
+    durations: z
+      .array(
+        z.object({
+          id: z.string().trim().min(1, 'Node id must not be empty'),
+          duration: z
+            .number()
+            .min(0, 'Duration must not be negative')
+            .max(1_000_000_000, 'Duration is too large'),
+        }),
+      )
+      .max(10_000, 'Too many duration changes')
+      .refine(
+        (list) => new Set(list.map((entry) => entry.id)).size === list.length,
+        'A node may be given only one new duration',
+      )
+      .default([]),
+  }),
+});
+
+export type WhatIfRequest = z.infer<typeof whatIfRequestSchema>;

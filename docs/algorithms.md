@@ -755,6 +755,48 @@ schedule for fewer tasks (Graham's anomalies), so the figure is reported as it c
   a whole). `incrementalRebuild` raises `CYCLE_DETECTED`, because a cyclic graph cannot be built
   and so has no previous results to reuse.
 
+## 10. What-if analysis
+
+Source: `packages/algorithms/src/scenario/what-if.ts`
+
+**Question:** if the build ran with a different number of workers, a different strategy, or
+different task durations, what exactly would change?
+
+### Method (`whatIf`)
+
+1. If the scenario changes durations, make a copy of the graph with those durations replaced
+   (`withDurations`). The copy keeps the vertex and edge order of the original, so the scheduler
+   breaks ties the same way in both graphs. The original graph is never modified.
+2. Schedule the original graph with the baseline settings and the copy with the scenario
+   settings, using the same scheduler as everywhere else (section 8).
+3. Run critical path analysis on both graphs.
+4. Compare: the difference of each headline metric, whether the critical path goes through
+   different tasks, and, for every task, whether its duration, start, finish or worker differs.
+
+Nothing is estimated or interpolated. Both sides are real schedules, so every reported difference
+is exact for the model.
+
+### An improvement can make things worse
+
+List scheduling is greedy. Adding a worker or shortening a task changes which tasks are
+competing for a worker at each moment, and a different greedy choice early on can lead to a
+longer schedule overall. These are Graham's scheduling anomalies (1966). The analysis therefore
+reports what does happen, and the interface says so when a change that reduces work lengthens
+the makespan. The guarantee from section 8 still holds on both sides: each makespan is at most
+`W/m + (1 - 1/m) * C` for its own graph and worker count.
+
+### Edge cases
+
+| Case                                    | Result                                                  |
+| --------------------------------------- | ------------------------------------------------------- |
+| Scenario identical to the baseline      | All differences zero, no task listed                    |
+| A new duration equal to the current one | Not counted as a change                                 |
+| Duration changed to 0                   | Allowed; the task still occupies its place in the order |
+| Unknown task id                         | `VERTEX_NOT_FOUND`                                      |
+| Negative or non-finite duration         | `INVALID_DURATION`                                      |
+| Cyclic graph                            | `CYCLE_DETECTED`                                        |
+| Empty graph                             | All zeros                                               |
+
 ## Result types for visualisation
 
 `packages/shared/src/types/analysis.ts` defines the JSON shapes in which analysis results will

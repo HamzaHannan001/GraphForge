@@ -2,6 +2,7 @@ import {
   compareStrategies,
   incrementalRebuild,
   inducedSubgraph,
+  whatIf,
   workerScaling,
   type Graph,
   type SimulationResult,
@@ -12,6 +13,8 @@ import type {
   SimulateRequest,
   SimulationAnalysis,
   StrategySimulation,
+  WhatIfAnalysis,
+  WhatIfRequest,
 } from '@graphforge/shared';
 
 /**
@@ -88,5 +91,37 @@ export function analyseIncremental(graph: Graph, request: IncrementalRequest): I
       nodes: impact.affected,
       edges: inducedSubgraph(graph, new Set(impact.affected)).edges(),
     },
+  };
+}
+
+/** Most task differences returned by a what-if analysis. The count is always exact. */
+export const DIFFERENCE_LIMIT = 500;
+
+/**
+ * @throws GraphError VERTEX_NOT_FOUND if a duration change names a missing node.
+ * @throws GraphError CYCLE_DETECTED if the graph is cyclic.
+ */
+export function analyseWhatIf(graph: Graph, request: WhatIfRequest): WhatIfAnalysis {
+  const { scenario } = request;
+  const result = whatIf(graph, request.baseline, {
+    workers: scenario.workers,
+    strategy: scenario.strategy,
+    durations: new Map(scenario.durations.map((entry) => [entry.id, entry.duration])),
+  });
+
+  // Largest movement first; ties keep graph order (the sort is stable).
+  const ranked = [...result.differences].sort(
+    (a, b) => Math.abs(b.finishShift) - Math.abs(a.finishShift),
+  );
+
+  return {
+    baseline: toStrategySimulation(result.baseline),
+    modified: toStrategySimulation(result.modified),
+    delta: { ...result.delta },
+    criticalPath: { ...result.criticalPath },
+    changedDurations: result.changedDurations,
+    differenceCount: ranked.length,
+    differences: ranked.slice(0, DIFFERENCE_LIMIT).map((entry) => ({ ...entry })),
+    differenceLimit: DIFFERENCE_LIMIT,
   };
 }

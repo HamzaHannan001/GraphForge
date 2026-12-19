@@ -302,3 +302,26 @@ O(V + E): one pass over the vertices and one over the edges leaving kept vertice
 
 **O(V log V + E) time, O(V + E) auxiliary space**: impact analysis and subgraph O(V + E), plus
 two schedule simulations (full build and rebuild) at O(V log V + E) each.
+
+## 10. What-if analysis
+
+### `withDurations`
+
+O(V + E) time and space: every vertex and edge is copied once.
+
+### `whatIf`
+
+**O(V log V + E) time, O(V + E) auxiliary space.**
+
+| Step                                         | Cost                |
+| -------------------------------------------- | ------------------- |
+| Copy of the graph (only if durations change) | O(V + E)            |
+| Two schedule simulations                     | O(V log V + E) each |
+| Two critical path analyses                   | O(V + E) each       |
+| Comparing the tasks (two map lookups each)   | O(V)                |
+
+The total is a constant number of passes, so a what-if costs about twice one simulation. It is
+independent of how many durations are changed.
+
+The API additionally sorts the differing tasks by the size of their shift, O(D log D) for D
+differing tasks (D <= V), and returns at most 500 of them with the exact count.

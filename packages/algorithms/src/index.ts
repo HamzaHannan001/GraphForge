@@ -45,6 +45,14 @@ export {
   type RebuildSavings,
 } from './incremental/incremental-rebuild';
 export {
+  whatIf,
+  withDurations,
+  type Scenario,
+  type ScenarioDelta,
+  type TaskDifference,
+  type WhatIfResult,
+} from './scenario/what-if';
+export {
   buildGraph,
   validateGraphData,
   type GraphIssue,

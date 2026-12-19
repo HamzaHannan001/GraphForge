@@ -117,3 +117,45 @@ export interface IncrementalAnalysis {
   /** The affected nodes and the dependencies between them. */
   highlight: GraphHighlight;
 }
+
+/** How one task differs between the baseline and the scenario schedule. */
+export interface TaskDifferenceInfo {
+  id: string;
+  durationBefore: number;
+  durationAfter: number;
+  startBefore: number;
+  startAfter: number;
+  finishBefore: number;
+  finishAfter: number;
+  workerBefore: number;
+  workerAfter: number;
+  /** finishAfter - finishBefore: negative when the task now finishes earlier. */
+  finishShift: number;
+}
+
+export interface WhatIfAnalysis {
+  baseline: StrategySimulation;
+  modified: StrategySimulation;
+  /** Modified minus baseline. A negative makespan is an improvement. */
+  delta: {
+    makespan: number;
+    /** Makespan change as a fraction of the baseline makespan. */
+    makespanFraction: number;
+    totalWork: number;
+    criticalPathLength: number;
+    speedup: number;
+    utilization: number;
+    totalIdleTime: number;
+  };
+  criticalPath: { before: string[]; after: string[]; changed: boolean };
+  /** Tasks whose duration really differs from the stored graph. */
+  changedDurations: string[];
+  /** Number of tasks scheduled differently (duration, start, finish or worker). */
+  differenceCount: number;
+  /**
+   * The tasks scheduled differently, largest finish shift first. At most
+   * `differenceLimit` are listed; `differenceCount` is the full number.
+   */
+  differences: TaskDifferenceInfo[];
+  differenceLimit: number;
+}

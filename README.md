@@ -10,13 +10,14 @@ can run in parallel, and what must be rebuilt when one module changes.
 GraphForge is an analysis and simulation tool. It does not compile software or replace build
 systems such as npm, Maven or Gradle.
 
-> **Project status: benchmarks published (Day 16 of 21).** Implemented: the graph engine (BFS, DFS,
+> **Project status: what-if analysis (Day 17 of 21).** Implemented: the graph engine (BFS, DFS,
 > topological sorting, cycle detection, Tarjan's SCC, critical path), four task schedulers with
 > simulation metrics, incremental rebuild analysis, PostgreSQL persistence with immutable graph
 > versions, the REST API, and a web app with a dashboard, projects, an interactive graph view and
 > an Optimization Lab (strategy comparison, Gantt timeline, worker scaling), and measured
 > benchmarks of every algorithm (`docs/benchmark-results.md`, with charts and CSV export in the
-> app). What-if analysis, CI/CD and deployment are not implemented yet.
+> app), and what-if analysis that compares two build configurations. CI/CD and deployment are not
+> implemented yet.
 
 ## Tech stack
 

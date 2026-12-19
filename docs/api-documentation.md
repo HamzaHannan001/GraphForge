@@ -347,6 +347,77 @@ that can still be executed, and `unprocessed` lists the nodes blocked by a circu
 - `404 VERTEX_NOT_FOUND` if a changed node is not in the graph; `409 CYCLE_DETECTED` for a
   cyclic graph.
 
+### `POST /api/graphs/:id/what-if` - compare two configurations
+
+Schedules the graph twice and reports the differences. The stored graph is not changed.
+
+| Body field           | Type    | Rules                                                                                       |
+| -------------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `baseline.workers`   | integer | Required, 1 to 64                                                                           |
+| `baseline.strategy`  | string  | Required scheduling strategy                                                                |
+| `scenario.workers`   | integer | Required, 1 to 64                                                                           |
+| `scenario.strategy`  | string  | Required scheduling strategy                                                                |
+| `scenario.durations` | array   | Optional. `{ "id", "duration" }` items; duration >= 0; each id at most once; at most 10,000 |
+
+```json
+{
+  "baseline": {
+    "strategy": "critical-path-first",
+    "workers": 2,
+    "metrics": { "makespan": 23 },
+    "workerUsage": [],
+    "tasks": []
+  },
+  "modified": {
+    "strategy": "critical-path-first",
+    "workers": 2,
+    "metrics": { "makespan": 31 },
+    "workerUsage": [],
+    "tasks": []
+  },
+  "delta": {
+    "makespan": 8,
+    "makespanFraction": 0.3478,
+    "totalWork": 8,
+    "criticalPathLength": 8,
+    "speedup": -0.2019,
+    "utilization": -0.101,
+    "totalIdleTime": 8
+  },
+  "criticalPath": {
+    "before": ["DB", "AUTH", "DASH"],
+    "after": ["DB", "ANALYTICS", "REPORT"],
+    "changed": true
+  },
+  "changedDurations": ["ANALYTICS"],
+  "differenceCount": 2,
+  "differences": [
+    {
+      "id": "ANALYTICS",
+      "durationBefore": 12,
+      "durationAfter": 20,
+      "startBefore": 5,
+      "startAfter": 5,
+      "finishBefore": 17,
+      "finishAfter": 25,
+      "workerBefore": 1,
+      "workerAfter": 1,
+      "finishShift": 8
+    }
+  ],
+  "differenceLimit": 500
+}
+```
+
+(The example is shortened: `baseline` and `modified` have the full shape of a `simulate` result,
+and worker numbers depend on tie-breaking.)
+
+- `delta` is scenario minus baseline. A negative `makespan` is an improvement.
+- `differences` lists tasks whose duration, start, finish or worker differs, largest finish
+  shift first, at most `differenceLimit`. `differenceCount` is always the full number.
+- `404 VERTEX_NOT_FOUND` if a duration names a task that is not in the graph.
+- `409 CYCLE_DETECTED` for a cyclic graph.
+
 ### `POST /api/graphs/:id/benchmark` - time the algorithms on this graph
 
 Runs each algorithm on the stored graph several times inside the server process and returns the
