@@ -1,5 +1,6 @@
 import { buildGraph, type Graph } from '@graphforge/algorithms';
 import {
+  graphBenchmarkRequestSchema,
   idParamSchema,
   incrementalRequestSchema,
   simulateRequestSchema,
@@ -18,6 +19,7 @@ import {
   analyseTraversal,
   analyseValidation,
 } from '../analysis/analysis.service';
+import { benchmarkGraph } from '../benchmarks/benchmarks.service';
 import { analyseIncremental, analyseSimulation } from '../optimizer/optimizer.service';
 import { getGraphVersion } from './graphs.repository';
 
@@ -80,5 +82,12 @@ export async function graphRoutes(app: FastifyInstance, options: { db: Database 
     const body = parseInput(incrementalRequestSchema, request.body);
     const graph = await loadGraph(request.params);
     return ok(analyseIncremental(graph, body));
+  });
+
+  // Time the algorithms on this graph, inside the server process (no HTTP or database time).
+  app.post('/api/graphs/:id/benchmark', async (request) => {
+    const body = parseInput(graphBenchmarkRequestSchema, request.body);
+    const version = await loadVersion(request.params);
+    return ok(benchmarkGraph(version.graph, body));
   });
 }

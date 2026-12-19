@@ -338,11 +338,7 @@ const inputClass =
                       {{ formatDecimal(result.metrics.averageWaitTime) }}
                     </td>
                     <td class="tabular py-2.5 pl-3 text-right">
-                      {{
-                        result.metrics.gapToLowerBound === 0
-                          ? 'optimal'
-                          : `+${formatPercent(result.metrics.gapToLowerBound)}`
-                      }}
+                      {{ formatGap(result.metrics.gapToLowerBound) }}
                     </td>
                   </tr>
                 </tbody>

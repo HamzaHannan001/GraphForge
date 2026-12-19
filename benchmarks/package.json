@@ -4,14 +4,19 @@
   "private": true,
   "description": "Reproducible synthetic graph generators and benchmark runners for GraphForge",
   "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
   "scripts": {
     "generate:datasets": "tsx scripts/generate-datasets.ts",
-    "benchmark": "tsx scripts/run-benchmarks.ts",
+    "benchmark": "tsx --expose-gc scripts/run-benchmarks.ts",
+    "benchmark:report": "tsx scripts/write-report.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@graphforge/algorithms": "workspace:*"
+    "@graphforge/algorithms": "workspace:*",
+    "@graphforge/shared": "workspace:*"
   },
   "devDependencies": {
     "tsx": "^4.23.15"

@@ -23,3 +23,14 @@ export function formatDateTime(iso: string): string {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : dateFormat.format(date);
 }
+
+/**
+ * Distance of a makespan above its lower bound, as text. Exactly 0 is
+ * "optimal" (proven); a positive gap too small to print is shown as
+ * "+<0.01%" rather than "+0%", which would read as optimal.
+ */
+export function formatGap(fraction: number): string {
+  if (fraction === 0) return 'optimal';
+  const percent = fraction * 100;
+  return percent < 0.005 ? '+<0.01%' : `+${decimalFormat.format(percent)}%`;
+}

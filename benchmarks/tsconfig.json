@@ -1,4 +1,4 @@
 {
   "extends": "../tsconfig.base.json",
-  "include": ["generators/**/*.ts", "runners/**/*.ts", "scripts/**/*.ts"]
+  "include": ["index.ts", "generators/**/*.ts", "runners/**/*.ts", "scripts/**/*.ts"]
 }

@@ -18,6 +18,7 @@
     "build": "pnpm -r build",
     "generate:datasets": "pnpm --filter @graphforge/benchmarks generate:datasets",
     "benchmark": "pnpm --filter @graphforge/benchmarks benchmark",
+    "benchmark:report": "pnpm --filter @graphforge/benchmarks benchmark:report",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",

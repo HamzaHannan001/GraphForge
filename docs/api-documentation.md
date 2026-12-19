@@ -347,6 +347,28 @@ that can still be executed, and `unprocessed` lists the nodes blocked by a circu
 - `404 VERTEX_NOT_FOUND` if a changed node is not in the graph; `409 CYCLE_DETECTED` for a
   cyclic graph.
 
+### `POST /api/graphs/:id/benchmark` - time the algorithms on this graph
+
+Runs each algorithm on the stored graph several times inside the server process and returns the
+statistics. Only the algorithm call is timed, so the figures contain no HTTP or database time.
+
+| Body field   | Type     | Rules                                                   |
+| ------------ | -------- | ------------------------------------------------------- |
+| `runs`       | integer  | Optional, 1 to 30. Default 10. Timed runs per algorithm |
+| `warmup`     | integer  | Optional, 0 to 10. Default 2. Untimed runs first        |
+| `algorithms` | string[] | Optional. Ids as in the benchmark report. Default all   |
+
+The body may be omitted. The response has `nodeCount`, `edgeCount`, `cyclic`, `warmupRuns`,
+`measuredRuns`, `environment` (the server's CPU, Node.js version, ...), `rows` (one per
+algorithm: `runs`, `medianMs`, `minMs`, `meanMs`, `maxMs`, `stddevMs`, `nsPerElement`,
+`expected`, and `retainedHeapKb`, which is always `null` here) and `skipped` (algorithms not run
+because the graph is cyclic).
+
+- The server is single-threaded: other requests wait while this one runs. That is why the run
+  counts are capped.
+- `422 EMPTY_GRAPH` if the graph has no nodes.
+- `400 VALIDATION_ERROR` for an unknown algorithm id or an out-of-range count.
+
 ## Dashboard
 
 ### `GET /api/dashboard`
@@ -382,6 +404,21 @@ graph version of each project.
   acyclic and non-empty; `null` when there is none.
 - `recentVersions` holds at most 8 entries, newest first.
 
-## Not implemented yet
+## Benchmarks
 
-`POST /api/graphs/:id/benchmark` belongs to a later milestone.
+These routes need no database. They serve the file written by `pnpm benchmark`
+(`benchmarks/results/benchmark-results.json`); the API holds no benchmark numbers of its own.
+
+### `GET /api/benchmarks`
+
+Returns the report: `schemaVersion`, `generatedAt`, `environment`, `settings`, `totalSeconds`,
+`rows` (one timing per algorithm, shape and size), `scheduling` (schedule quality of each
+strategy on each acyclic graph) and `skipped`. See `benchmark-methodology.md`.
+
+- `404 BENCHMARKS_NOT_AVAILABLE` if no results have been published.
+- `500 BENCHMARKS_UNREADABLE` if the file is not a report this version understands.
+
+### `GET /api/benchmarks/csv?table=timings|scheduling`
+
+The same data as a CSV download (`text/csv`, RFC 4180 quoting, CRLF line ends). `table`
+defaults to `timings`. This is the one route that does not use the JSON envelope on success.

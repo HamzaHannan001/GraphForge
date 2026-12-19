@@ -94,7 +94,7 @@ stops the process with a readable message.
 Feature code is organised by module under `src/modules/`. Each module has a `*.routes.ts` file
 (HTTP: parse and validate input, call a service or repository, wrap the result) and, where needed,
 a `*.repository.ts` (SQL) or `*.service.ts` file. `projects`, `graphs`, `analysis` and `health` exist
-today; `optimizer`, `benchmarks` and `reports` are planned.
+`optimizer`, `benchmarks` and `reports`.
 
 The `analysis` service is the only place where the API calls the algorithm package. It converts
 the engine's results (Maps, Sets) into the plain JSON shapes defined in `packages/shared` and

@@ -1,38 +1,6 @@
 import { arch, cpus, platform, release, totalmem } from 'node:os';
-import type { GraphShape } from '../generators/shapes';
-import type { BenchmarkOutcome, BenchmarkRow, SkippedCombination } from './runner';
-
-/** Where the numbers were measured. Timings from different machines are not comparable. */
-export interface BenchmarkEnvironment {
-  node: string;
-  platform: string;
-  osRelease: string;
-  arch: string;
-  cpuModel: string;
-  logicalCores: number;
-  totalMemoryGb: number;
-}
-
-export interface BenchmarkReport {
-  /** Format version of this file. */
-  schemaVersion: 1;
-  /** ISO timestamp of when the run finished. */
-  generatedAt: string;
-  environment: BenchmarkEnvironment;
-  settings: {
-    shapes: readonly GraphShape[];
-    sizes: readonly number[];
-    warmupRuns: number;
-    measuredRuns: number;
-    seed: number;
-    /** Workers used by the scheduling and incremental cases. */
-    workers: number;
-  };
-  /** Wall-clock time of the whole run, in seconds. */
-  totalSeconds: number;
-  rows: BenchmarkRow[];
-  skipped: SkippedCombination[];
-}
+import type { BenchmarkEnvironment, BenchmarkReport } from '@graphforge/shared';
+import type { BenchmarkOutcome } from './runner';
 
 /** Describes the machine. Deliberately excludes the host name and user name. */
 export function collectEnvironment(): BenchmarkEnvironment {
@@ -60,6 +28,22 @@ export function buildReport(
     settings,
     totalSeconds: Math.round(details.totalSeconds * 100) / 100,
     rows: outcome.rows,
+    scheduling: outcome.scheduling,
     skipped: outcome.skipped,
   };
+}
+
+/** True when `value` looks like a report this version can read. */
+export function isBenchmarkReport(value: unknown): value is BenchmarkReport {
+  const candidate = value as Partial<BenchmarkReport> | null;
+  return (
+    typeof candidate === 'object' &&
+    candidate !== null &&
+    candidate.schemaVersion === 1 &&
+    Array.isArray(candidate.rows) &&
+    Array.isArray(candidate.scheduling) &&
+    Array.isArray(candidate.skipped) &&
+    typeof candidate.environment === 'object' &&
+    typeof candidate.settings === 'object'
+  );
 }

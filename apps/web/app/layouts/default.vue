@@ -4,6 +4,7 @@ import { APP_NAME } from '@graphforge/shared';
 const navigation = [
   { label: 'Dashboard', to: '/' },
   { label: 'Projects', to: '/projects' },
+  { label: 'Benchmarks', to: '/benchmarks' },
 ];
 
 const route = useRoute();

@@ -12,11 +12,12 @@ Source: `benchmarks/` (`generators/`, `runners/`, `scripts/run-benchmarks.ts`).
 pnpm benchmark                  # full run, writes benchmarks/results/benchmark-results.json
 pnpm benchmark --quick          # small sizes, few runs, prints only: a smoke test
 pnpm benchmark --help           # all options
+pnpm benchmark:report           # rewrites docs/benchmark-results.md from the result file
 ```
 
 | Option         | Default                                     | Meaning                       |
 | -------------- | ------------------------------------------- | ----------------------------- |
-| `--sizes`      | 1000, 2500, 5000, 10000, 25000, 50000       | Node counts                   |
+| `--sizes`      | 100, 1000, 5000, 10000, 25000, 50000        | Node counts                   |
 | `--shapes`     | all six                                     | Graph shapes (below)          |
 | `--algorithms` | all                                         | Which measurements to take    |
 | `--runs`       | 15                                          | Timed runs per measurement    |
@@ -24,7 +25,11 @@ pnpm benchmark --help           # all options
 | `--seed`       | 42                                          | Seed for the graph generators |
 | `--out`        | `benchmarks/results/benchmark-results.json` | Output file                   |
 
-A full run takes several minutes.
+A full run takes several minutes. It also writes the same measurements as two CSV files next to
+the JSON file (`-timings.csv` and `-scheduling.csv`).
+
+The sizes 100 to 25,000 with about three edges per node are the dataset sizes of the project
+specification (small, medium, large, very large, stress); 50,000 is added to extend the range.
 
 ## Input graphs
 
@@ -77,17 +82,33 @@ For each shape and size, the graph is generated and built **once, outside the ti
    answer must not become a published number.
 
 Reported per measurement: number of runs, **median**, minimum, mean, maximum and sample standard
-deviation, all in milliseconds.
+deviation, all in milliseconds, and the median divided by nodes + edges in nanoseconds.
 
 The median is the headline figure because it is not moved by an occasional slow run. Minimum,
 maximum and deviation are kept so that noisy measurements are visible rather than hidden.
+
+## Memory
+
+JavaScript gives no reliable way to read the peak memory of one function call, so it is not
+reported. What is measured is the **size of each algorithm's result**: force a garbage
+collection, read the heap size, run the algorithm and keep its result, collect again, and read
+the heap size again. Temporary allocations have been collected by then, so the difference is the
+memory the result occupies. This needs Node's `--expose-gc` flag, which `pnpm benchmark` sets;
+without it the column is empty. Values of a few kilobytes are below the precision of the method.
+
+## Scheduling comparison
+
+For every acyclic graph the four scheduling strategies are also compared on 8 workers:
+makespan, speed-up, utilisation, idle time and distance from the lower bound. These are exact
+outputs of the scheduler, not timings, so they do not vary between runs or machines.
 
 ## What a result file contains
 
 - `environment`: Node.js version, operating system, CPU model, logical cores, memory. The host
   name and user name are deliberately not recorded.
 - `settings`: shapes, sizes, run counts, seed, worker count.
-- `rows`: one entry per (algorithm, shape, size).
+- `rows`: one timing per (algorithm, shape, size).
+- `scheduling`: one entry per (strategy, shape, size) for the acyclic shapes.
 - `skipped`: combinations that were not run, and why.
 - `generatedAt`, `totalSeconds`.
 
@@ -101,12 +122,17 @@ These points must accompany any figure quoted from a result file.
   slower. This is the main source of the gap between minimum and maximum.
 - **Wall-clock time, not operation counts.** The measurements can support or contradict a
   claimed growth rate; they cannot prove it. The proofs are in `complexity-analysis.md`.
-- **Memory is not measured.**
+- **Peak memory is not measured**, only the size of each result (see Memory above).
 - **Early exit on cyclic graphs.** `topological-dfs` and `cycle-detection` stop as soon as they
-  find a cycle. The planted cycles start at the first node, so on the `cyclic` shape these two
-  finish almost immediately, whatever the graph size. Those rows show the best case, not
-  linear growth, and must not be used to argue about complexity. `topological-kahn`, `bfs`,
-  `dfs` and `tarjan-scc` always process the whole graph.
+  find a cycle, and the planted cycles start at the first node. On the `cyclic` shape these two
+  therefore do only their per-node set-up and take a small fraction of the time of the other
+  algorithms. Those rows show the best case and must not be used to argue about complexity.
+  `topological-kahn`, `bfs`, `dfs` and `tarjan-scc` always process the whole graph.
+- **Memory hierarchy.** The complexity analysis counts operations. The time of one operation is
+  not constant in practice: once a graph no longer fits in the processor's caches, each access
+  is slower, so wall-clock time can grow faster than the operation count. This is the expected
+  reason when time per node-or-edge rises with size; it is an explanation, not something these
+  benchmarks measure.
 - **`incremental-rebuild` uses one fixed change** (the first node, which is a root). It is one
   scenario, not an average over possible changes.
 - **Small sizes are noisy.** Below roughly a millisecond, timer resolution and engine effects

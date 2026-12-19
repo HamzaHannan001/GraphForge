@@ -10,13 +10,13 @@ can run in parallel, and what must be rebuilt when one module changes.
 GraphForge is an analysis and simulation tool. It does not compile software or replace build
 systems such as npm, Maven or Gradle.
 
-> **Project status: benchmark runner (Day 15 of 21).** Implemented: the graph engine (BFS, DFS,
+> **Project status: benchmarks published (Day 16 of 21).** Implemented: the graph engine (BFS, DFS,
 > topological sorting, cycle detection, Tarjan's SCC, critical path), four task schedulers with
 > simulation metrics, incremental rebuild analysis, PostgreSQL persistence with immutable graph
 > versions, the REST API, and a web app with a dashboard, projects, an interactive graph view and
-> an Optimization Lab (strategy comparison, Gantt timeline, worker scaling), and a benchmark
-> runner with seeded graph generators. Published benchmark results, what-if
-> analysis, CI/CD and deployment are not implemented yet.
+> an Optimization Lab (strategy comparison, Gantt timeline, worker scaling), and measured
+> benchmarks of every algorithm (`docs/benchmark-results.md`, with charts and CSV export in the
+> app). What-if analysis, CI/CD and deployment are not implemented yet.
 
 ## Tech stack
 
@@ -62,15 +62,17 @@ pnpm dev:web   # http://localhost:3000
 
 ## Scripts
 
-| Command             | What it does                             |
-| ------------------- | ---------------------------------------- |
-| `pnpm test`         | Run all unit tests (Vitest)              |
-| `pnpm typecheck`    | Type-check every package                 |
-| `pnpm lint`         | Lint with ESLint                         |
-| `pnpm format`       | Format with Prettier                     |
-| `pnpm format:check` | Verify formatting without changing files |
-| `pnpm build`        | Production build of the web app          |
-| `pnpm check`        | Format check + lint + type-check + tests |
+| Command                 | What it does                                             |
+| ----------------------- | -------------------------------------------------------- |
+| `pnpm test`             | Run all unit tests (Vitest)                              |
+| `pnpm typecheck`        | Type-check every package                                 |
+| `pnpm lint`             | Lint with ESLint                                         |
+| `pnpm format`           | Format with Prettier                                     |
+| `pnpm format:check`     | Verify formatting without changing files                 |
+| `pnpm build`            | Production build of the web app                          |
+| `pnpm check`            | Format check + lint + type-check + tests                 |
+| `pnpm benchmark`        | Measure every algorithm (several minutes)                |
+| `pnpm benchmark:report` | Rewrite `docs/benchmark-results.md` from the result file |
 
 ## Environment variables
 

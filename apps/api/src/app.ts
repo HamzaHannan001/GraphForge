@@ -3,6 +3,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiFailure } from '@graphforge/shared';
 import type { Database } from './db/client';
 import { toErrorResponse } from './errors';
+import { benchmarkRoutes } from './modules/benchmarks/benchmarks.routes';
+import { DEFAULT_RESULTS_PATH } from './modules/benchmarks/benchmarks.service';
 import { graphRoutes } from './modules/graphs/graphs.routes';
 import { healthRoutes } from './modules/health/health.routes';
 import { projectRoutes } from './modules/projects/projects.routes';
@@ -16,6 +18,8 @@ export interface BuildAppOptions {
    * routes that need no storage (health) are registered.
    */
   db?: Database;
+  /** Benchmark report to serve. Defaults to the file `pnpm benchmark` writes. */
+  benchmarkResultsPath?: string;
   /** Enable request logging (off in tests to keep output readable). */
   logger?: boolean;
 }
@@ -55,6 +59,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
 
   await app.register(healthRoutes);
+  await app.register(benchmarkRoutes, {
+    resultsPath: options.benchmarkResultsPath ?? DEFAULT_RESULTS_PATH,
+  });
   if (options.db !== undefined) {
     await app.register(projectRoutes, { db: options.db });
     await app.register(graphRoutes, { db: options.db });

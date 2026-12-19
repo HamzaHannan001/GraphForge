@@ -90,3 +90,32 @@ export function measure<T>(task: () => T, options: MeasureOptions): Measurement<
   }
   return { samples, stats: summarise(samples), lastResult: result };
 }
+
+/** Holds the result during the second collection so that it is counted. */
+const holder: { result: unknown } = { result: undefined };
+
+/**
+ * Heap still in use by `task`'s result after it returns, in kilobytes.
+ *
+ * Method: collect garbage, read the heap size, run the task and keep its
+ * result, collect again, read the heap size again. Everything the task
+ * allocated temporarily has been collected by then, so the difference is the
+ * memory held by the result.
+ *
+ * This is the size of the algorithm's OUTPUT, not the peak memory during the
+ * call, which JavaScript gives no reliable way to read. Small values are
+ * imprecise: the heap is measured in whole allocation units.
+ *
+ * Returns `null` when no `gc` function is supplied.
+ */
+export function measureRetainedHeap<T>(task: () => T, gc: (() => void) | undefined): number | null {
+  if (gc === undefined) return null;
+  holder.result = undefined;
+  gc();
+  const before = process.memoryUsage().heapUsed;
+  holder.result = task();
+  gc();
+  const after = process.memoryUsage().heapUsed;
+  holder.result = undefined;
+  return Math.max(0, after - before) / 1024;
+}

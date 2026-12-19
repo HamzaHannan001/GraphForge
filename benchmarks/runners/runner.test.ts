@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { BENCHMARK_CASES } from './cases';
-import { buildReport, collectEnvironment } from './report';
-import { runBenchmarks } from './runner';
-import { mean, measure, median, sampleStandardDeviation, summarise } from './timing';
+import { growthFactor, isNoisy, referenceSize, renderMarkdownReport } from './markdown';
+import { buildReport, collectEnvironment, isBenchmarkReport } from './report';
+import { buildGraph } from '@graphforge/algorithms';
+import { generateShape } from '../generators/shapes';
+import { csvCell, schedulingCsv, timingsCsv, toCsv } from './csv';
+import { compareScheduling, measureGraph, runBenchmarks } from './runner';
+import {
+  mean,
+  measure,
+  measureRetainedHeap,
+  median,
+  sampleStandardDeviation,
+  summarise,
+} from './timing';
 
 /** A clock that advances by the next value of `steps` every time it is read. */
 function fakeClock(steps: number[]) {
@@ -198,6 +209,7 @@ describe('report', () => {
       measuredRuns: 1,
       seed: 1,
       workers: 8,
+      memoryMeasured: false,
     };
     const report = buildReport(settings, outcome, {
       environment: collectEnvironment(),
@@ -221,7 +233,281 @@ describe('report', () => {
         meanMs: 2,
         maxMs: 2,
         stddevMs: 0,
+        // 2 ms over 25 nodes + 24 edges.
+        nsPerElement: 2e6 / 49,
+        retainedHeapKb: null,
       },
     ]);
+  });
+});
+
+describe('measureRetainedHeap', () => {
+  it('returns null when garbage collection cannot be forced', () => {
+    expect(measureRetainedHeap(() => new Array(1000).fill(0), undefined)).toBeNull();
+  });
+
+  it('collects before and after the task and never reports a negative size', () => {
+    let collections = 0;
+    let ran = 0;
+    const size = measureRetainedHeap(
+      () => ++ran,
+      () => {
+        collections += 1;
+      },
+    );
+    expect(collections).toBe(2);
+    expect(ran).toBe(1);
+    expect(size).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('measureGraph', () => {
+  const data = generateShape('layered', 120, 3);
+  const input = { data, graph: buildGraph(data), cyclic: false };
+
+  it('times one graph and derives time per element', () => {
+    const { rows, skipped } = measureGraph(
+      input,
+      { warmupRuns: 0, measuredRuns: 1, now: fakeClock([6, 0]) },
+      ['bfs', 'critical-path'],
+    );
+    expect(skipped).toEqual([]);
+    expect(rows.map((row) => row.algorithm)).toEqual(['bfs', 'critical-path']);
+    const elements = data.nodes.length + data.edges.length;
+    expect(rows[0]).toMatchObject({
+      nodeCount: 120,
+      edgeCount: data.edges.length,
+      medianMs: 6,
+      nsPerElement: 6e6 / elements,
+      retainedHeapKb: null,
+    });
+  });
+
+  it('lists the algorithms it skips on a cyclic graph', () => {
+    const cyclicData = generateShape('cyclic', 60, 3);
+    const { rows, skipped } = measureGraph(
+      { data: cyclicData, graph: buildGraph(cyclicData), cyclic: true },
+      { warmupRuns: 0, measuredRuns: 1 },
+      ['bfs', 'critical-path', 'schedule-fifo'],
+    );
+    expect(rows.map((row) => row.algorithm)).toEqual(['bfs']);
+    expect(skipped).toEqual(['critical-path', 'schedule-fifo']);
+  });
+
+  it('refuses to report a result that fails verification', () => {
+    // Claiming a cyclic graph is acyclic makes the topological sort's answer "wrong".
+    const cyclicData = generateShape('cyclic', 60, 3);
+    expect(() =>
+      measureGraph(
+        { data: cyclicData, graph: buildGraph(cyclicData), cyclic: false },
+        { warmupRuns: 0, measuredRuns: 1 },
+        ['topological-kahn'],
+      ),
+    ).toThrow(/produced a wrong result: hasCycle should be false/);
+  });
+});
+
+describe('scheduling comparison', () => {
+  it('reports each strategy once per acyclic graph, and nothing for cyclic shapes', () => {
+    const outcome = runBenchmarks({
+      shapes: ['chain', 'cyclic'],
+      sizes: [40],
+      algorithms: ['bfs'],
+      warmupRuns: 0,
+      measuredRuns: 1,
+      seed: 2,
+    });
+    expect(outcome.scheduling.map((row) => [row.shape, row.strategy, row.workers])).toEqual([
+      ['chain', 'sequential', 1],
+      ['chain', 'fifo', 8],
+      ['chain', 'critical-path-first', 8],
+      ['chain', 'longest-processing-time', 8],
+    ]);
+    // A chain cannot be parallelised: every strategy takes the total work.
+    const makespans = new Set(outcome.scheduling.map((row) => row.makespan));
+    expect(makespans.size).toBe(1);
+    expect(outcome.scheduling[1]!.speedup).toBe(1);
+    expect(outcome.scheduling[1]!.gapToLowerBound).toBe(0);
+  });
+
+  it('is independent of timing: identical on every call', () => {
+    const data = generateShape('layered', 200, 4);
+    const input = { data, graph: buildGraph(data), cyclic: false };
+    expect(compareScheduling('layered', input)).toEqual(compareScheduling('layered', input));
+  });
+});
+
+describe('CSV export', () => {
+  it('quotes only the fields that need it', () => {
+    expect(csvCell('plain')).toBe('plain');
+    expect(csvCell('O(V + E)')).toBe('O(V + E)');
+    expect(csvCell('a,b')).toBe('"a,b"');
+    expect(csvCell('say "hi"')).toBe('"say ""hi"""');
+    expect(csvCell('two\nlines')).toBe('"two\nlines"');
+    expect(csvCell(null)).toBe('');
+    expect(csvCell(1.5)).toBe('1.5');
+    expect(csvCell(false)).toBe('false');
+  });
+
+  it('writes a header, one line per row, and CRLF line endings', () => {
+    expect(
+      toCsv(
+        ['a', 'b'],
+        [
+          [1, 'x,y'],
+          [2, null],
+        ],
+      ),
+    ).toBe('a,b\r\n1,"x,y"\r\n2,\r\n');
+    expect(toCsv(['only'], [])).toBe('only\r\n');
+  });
+
+  it('exports every timing and scheduling row of a report', () => {
+    const outcome = runBenchmarks({
+      shapes: ['tree'],
+      sizes: [30],
+      algorithms: ['bfs', 'schedule-fifo'],
+      warmupRuns: 0,
+      measuredRuns: 1,
+      seed: 1,
+      now: fakeClock([2, 0]),
+    });
+    const report = buildReport(
+      {
+        shapes: ['tree'],
+        sizes: [30],
+        warmupRuns: 0,
+        measuredRuns: 1,
+        seed: 1,
+        workers: 8,
+        memoryMeasured: false,
+      },
+      outcome,
+      { environment: collectEnvironment(), generatedAt: new Date(0), totalSeconds: 0 },
+    );
+    const timings = timingsCsv(report).trimEnd().split('\r\n');
+    expect(timings).toHaveLength(3);
+    expect(timings[0]).toBe(
+      'algorithm,expected_complexity,shape,nodes,edges,runs,median_ms,min_ms,mean_ms,max_ms,stddev_ms,ns_per_element,retained_heap_kb',
+    );
+    expect(timings[1]).toBe(`bfs,O(V + E),tree,30,29,1,2,2,2,2,0,${2e6 / 59},`);
+    const scheduling = schedulingCsv(report).trimEnd().split('\r\n');
+    expect(scheduling).toHaveLength(5);
+    expect(scheduling[1]!.startsWith('tree,30,29,sequential,1,')).toBe(true);
+    expect(isBenchmarkReport(JSON.parse(JSON.stringify(report)))).toBe(true);
+  });
+
+  it('recognises what is not a report', () => {
+    for (const value of [null, 'text', {}, { schemaVersion: 2, rows: [] }, { schemaVersion: 1 }]) {
+      expect(isBenchmarkReport(value)).toBe(false);
+    }
+  });
+});
+
+describe('Markdown report', () => {
+  const row = (algorithm: string, nodeCount: number, medianMs: number, stddevMs = 0) => ({
+    algorithm,
+    expected: 'O(V + E)',
+    shape: 'chain' as const,
+    nodeCount,
+    edgeCount: nodeCount - 1,
+    runs: 3,
+    minMs: medianMs,
+    medianMs,
+    meanMs: medianMs,
+    maxMs: medianMs,
+    stddevMs,
+    nsPerElement: (medianMs * 1e6) / (2 * nodeCount - 1),
+    retainedHeapKb: 12.4,
+  });
+
+  it('measures growth from the smallest size of at least 1,000 nodes', () => {
+    expect(referenceSize([100, 1000, 5000, 50000])).toBe(1000);
+    expect(referenceSize([50000, 2500, 100])).toBe(2500);
+    expect(referenceSize([100, 200])).toBe(100);
+    expect(referenceSize([5000])).toBe(5000);
+  });
+
+  it('growth is 1 for exactly linear timings and 2 when time per element doubles', () => {
+    const linear = [row('bfs', 1000, 1999e-6 * 100), row('bfs', 4000, 7999e-6 * 100)];
+    expect(growthFactor(linear, 1000)).toBeCloseTo(1, 12);
+    const doubled = [row('bfs', 1000, 1999e-6 * 100), row('bfs', 4000, 7999e-6 * 200)];
+    expect(growthFactor(doubled, 1000)).toBeCloseTo(2, 12);
+    expect(growthFactor([row('bfs', 1000, 1)], 1000)).toBeNull();
+    expect(growthFactor([row('bfs', 1000, 0), row('bfs', 4000, 1)], 1000)).toBeNull();
+  });
+
+  it('flags a measurement whose deviation is more than a fifth of its median', () => {
+    expect(isNoisy(row('bfs', 1000, 10, 2))).toBe(false);
+    expect(isNoisy(row('bfs', 1000, 10, 2.1))).toBe(true);
+    expect(isNoisy(row('bfs', 1000, 0, 1))).toBe(false);
+  });
+
+  it('copies every figure from the report and marks noisy cells', () => {
+    const report = buildReport(
+      {
+        shapes: ['chain'],
+        sizes: [1000, 4000],
+        warmupRuns: 1,
+        measuredRuns: 3,
+        seed: 7,
+        workers: 8,
+        memoryMeasured: true,
+      },
+      {
+        rows: [row('bfs', 1000, 1.5), row('bfs', 4000, 12.25, 5)],
+        scheduling: [
+          {
+            shape: 'chain',
+            nodeCount: 4000,
+            edgeCount: 3999,
+            strategy: 'fifo',
+            workers: 8,
+            makespan: 41234,
+            speedup: 1,
+            utilization: 0.125,
+            totalIdleTime: 288638,
+            lowerBound: 41234,
+            gapToLowerBound: 0,
+          },
+        ],
+        skipped: [
+          { algorithm: 'critical-path', shape: 'cyclic', reason: 'needs an acyclic graph' },
+        ],
+      },
+      { environment: collectEnvironment(), generatedAt: new Date(0), totalSeconds: 12.5 },
+    );
+    const text = renderMarkdownReport(report);
+    expect(text).toContain('| `bfs` | O(V + E) | 1.500 | ~12.250 | 2.04x |');
+    expect(text).toContain('| Generator seed | 7 |');
+    expect(text).toContain('| Duration of the run | 12.5 s |');
+    expect(text).toContain('In this run 1 of 2 measurements are noisy');
+    expect(text).toContain('Edges: 999 at 1,000 nodes, 3,999 at 4,000 nodes.');
+    expect(text).toContain('| chain | fifo | 8 | 41,234 | 1.00x | 12.5% | 288,638 | 0.00% |');
+    expect(text).toContain('- `critical-path` on `cyclic`: needs an acyclic graph.');
+    expect(text).toContain('| `bfs` | 12 | 12 |');
+    expect(text).toContain(process.version);
+    expect(text.startsWith('# Benchmark results\n\n> **Generated file.**')).toBe(true);
+  });
+
+  it('leaves out the sections it has no data for', () => {
+    const report = buildReport(
+      {
+        shapes: ['chain'],
+        sizes: [1000],
+        warmupRuns: 0,
+        measuredRuns: 1,
+        seed: 1,
+        workers: 8,
+        memoryMeasured: false,
+      },
+      { rows: [row('bfs', 1000, 1)], scheduling: [], skipped: [] },
+      { environment: collectEnvironment(), generatedAt: new Date(0), totalSeconds: 1 },
+    );
+    const text = renderMarkdownReport(report);
+    expect(text).not.toContain('## Size of the results');
+    expect(text).not.toContain('## Scheduling strategies');
+    expect(text).not.toContain('## Not measured');
+    expect(text).toContain('| `bfs` | O(V + E) | 1.000 | - |');
   });
 });

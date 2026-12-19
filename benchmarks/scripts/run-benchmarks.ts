@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { GRAPH_SHAPES, type GraphShape } from '../generators/shapes';
 import { BENCHMARK_CASES, BENCHMARK_WORKERS } from '../runners/cases';
+import { schedulingCsv, timingsCsv } from '../runners/csv';
 import { buildReport, collectEnvironment } from '../runners/report';
 import { runBenchmarks } from '../runners/runner';
 
@@ -31,7 +32,7 @@ if (values.help) {
     [
       'Options:',
       '  --quick             small sizes and few runs; prints only unless --out is given',
-      '  --sizes a,b,c       node counts (default 1000,2500,5000,10000,25000,50000)',
+      '  --sizes a,b,c       node counts (default 100,1000,5000,10000,25000,50000)',
       `  --shapes a,b        any of: ${GRAPH_SHAPES.join(', ')}`,
       `  --algorithms a,b    any of: ${BENCHMARK_CASES.map((c) => c.id).join(', ')}`,
       '  --runs n            timed runs per measurement (default 15)',
@@ -75,7 +76,7 @@ for (const shape of shapes) {
 
 const sizes =
   list(values.sizes)?.map((text) => integer('sizes', text, 0, 20)) ??
-  (values.quick ? [200, 1000] : [1000, 2500, 5000, 10_000, 25_000, 50_000]);
+  (values.quick ? [200, 1000] : [100, 1000, 5000, 10_000, 25_000, 50_000]);
 // The cyclic shape plants three cycles and needs room for them.
 if (sizes.some((size) => size < 20)) fail('every size must be at least 20');
 
@@ -86,6 +87,7 @@ const settings = {
   measuredRuns: integer('runs', values.runs, values.quick ? 3 : 15, 1),
   seed: integer('seed', values.seed, 42, 0),
   workers: BENCHMARK_WORKERS,
+  memoryMeasured: typeof globalThis.gc === 'function',
 };
 
 const started = performance.now();
@@ -95,6 +97,7 @@ try {
   outcome = runBenchmarks({
     ...settings,
     algorithms: list(values.algorithms),
+    gc: globalThis.gc,
     onRow: (row) => {
       const group = `${row.shape}  ${row.nodeCount} nodes  ${row.edgeCount} edges`;
       if (group !== lastGroup) {
@@ -121,6 +124,9 @@ const report = buildReport(settings, outcome, {
 console.log(
   `\n${report.rows.length} measurements in ${report.totalSeconds} s on ${report.environment.cpuModel} (Node ${report.environment.node}).`,
 );
+if (!settings.memoryMeasured) {
+  console.log('Retained heap was not measured: run with --expose-gc (pnpm benchmark does).');
+}
 for (const skip of report.skipped) {
   console.log(`Skipped ${skip.algorithm} on ${skip.shape}: ${skip.reason}.`);
 }
@@ -137,5 +143,9 @@ if (outPath === null) {
 } else {
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-  console.log(`Results written to ${outPath}`);
+  // The same measurements as CSV, next to the JSON file.
+  const base = outPath.replace(/\.json$/i, '');
+  writeFileSync(`${base}-timings.csv`, timingsCsv(report), 'utf8');
+  writeFileSync(`${base}-scheduling.csv`, schedulingCsv(report), 'utf8');
+  console.log(`Results written to ${outPath} (plus -timings.csv and -scheduling.csv)`);
 }
