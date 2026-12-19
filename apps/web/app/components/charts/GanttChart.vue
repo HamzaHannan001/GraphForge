@@ -104,7 +104,7 @@ const option = computed<EChartsCoreOption>(() => {
           task.readyAt,
         ]),
         renderItem: (
-          _params: CustomSeriesRenderItemParams,
+          params: CustomSeriesRenderItemParams,
           api: CustomSeriesRenderItemAPI,
         ): CustomSeriesRenderItemReturn => {
           const worker = api.value(0);
@@ -114,7 +114,10 @@ const option = computed<EChartsCoreOption>(() => {
           const barHeight = Math.min(22, band * 0.7);
           // A 2px gap separates neighbours; a zero-length task stays visible as a sliver.
           const width = Math.max(to[0]! - from[0]! - 2, 2);
-          const id = String(api.value(3));
+          // Read from the task itself, not from the chart's copy of the data:
+          // ECharts stores a column whose first value looks numeric as numbers,
+          // which turned the id "007" into 7 and "build" into NaN.
+          const id = props.tasks[params.dataIndex]?.id ?? '';
           const fits = width >= id.length * 6.6 + 10;
           return {
             type: 'group',

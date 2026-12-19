@@ -120,3 +120,26 @@ test('a cyclic graph cannot be compared', async ({ page }) => {
   await expect(page.getByText('This graph cannot be scheduled')).toBeVisible();
   await expect(page.getByTestId('compare')).toHaveCount(0);
 });
+
+test('an answer for inputs that have since changed is not shown', async ({ page }) => {
+  const { graphId } = await seedGraph('What-if slow', SPEC_GRAPH);
+  await page.route('**/what-if', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+  await page.goto(`/graphs/${graphId}/what-if`);
+  await page.getByTestId('scenario-workers').fill('2');
+  await page.getByTestId('compare').click();
+  // The input changes while the answer for 2 workers is still on its way.
+  await page.getByTestId('scenario-workers').fill('3');
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('verdict')).toHaveCount(0);
+  await expect(page.getByTestId('compare')).toBeEnabled();
+
+  await test.step('a duration above the limit is explained in the form', async () => {
+    await page.getByTestId('edit-id').fill('DB');
+    await page.getByTestId('edit-duration').fill('2000000000');
+    await page.getByTestId('edit-add').click();
+    await expect(page.getByText('Enter a duration from 0 to 1,000,000,000.')).toBeVisible();
+  });
+});

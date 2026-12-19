@@ -119,7 +119,10 @@ const selectedResult = computed(
 const shortest = computed(() => {
   const results = simulation.value?.results ?? [];
   const minimum = Math.min(...results.map((result) => result.metrics.makespan));
-  return new Set(results.filter((r) => r.metrics.makespan === minimum).map((r) => r.strategy));
+  // Equal makespans can differ in the last bit when their tasks ran in a
+  // different order (0.1 + 0.2 + 0.3 against 0.3 + 0.2 + 0.1); both are shortest.
+  const same = (value: number) => Math.abs(value - minimum) <= 1e-12 * Math.abs(minimum);
+  return new Set(results.filter((r) => same(r.metrics.makespan)).map((r) => r.strategy));
 });
 
 /** The bound for the requested worker count (the sequential result uses one worker). */
@@ -166,25 +169,35 @@ function removeChanged(id: string) {
   changed.value = changed.value.filter((entry) => entry !== id);
 }
 
+let incrementalNumber = 0;
+
 async function analyseChange() {
   if (changed.value.length === 0 || !workersValid.value) return;
+  const current = ++incrementalNumber;
   incrementalBusy.value = true;
   incrementalError.value = null;
   try {
-    incremental.value = await api.post<IncrementalAnalysis>(
-      `/api/graphs/${graphId.value}/incremental`,
-      { changed: changed.value, workers: workers.value, strategy: selected.value },
-    );
+    const answer = await api.post<IncrementalAnalysis>(`/api/graphs/${graphId.value}/incremental`, {
+      changed: changed.value,
+      workers: workers.value,
+      strategy: selected.value,
+    });
+    if (current !== incrementalNumber) return;
+    incremental.value = answer;
   } catch (cause) {
+    if (current !== incrementalNumber) return;
     incremental.value = null;
     incrementalError.value = describeError(cause);
   } finally {
-    incrementalBusy.value = false;
+    if (current === incrementalNumber) incrementalBusy.value = false;
   }
 }
 
-// A result describes one set of inputs; drop it when they change.
+// A result describes one set of inputs; drop it when they change, together
+// with any answer still on its way for the old inputs.
 watch([changed, workers, selected], () => {
+  incrementalNumber += 1;
+  incrementalBusy.value = false;
   incremental.value = null;
 });
 

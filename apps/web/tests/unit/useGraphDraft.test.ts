@@ -58,8 +58,10 @@ describe('useGraphDraft', () => {
     const draft = loaded();
     expect(draft.setDuration('B', 0)).toBeNull();
     expect(draft.nodes.value.find((node) => node.id === 'B')!.duration).toBe(0);
-    expect(draft.setDuration('B', -2)).toBe('Duration must be a number, 0 or more.');
-    expect(draft.setDuration('B', Infinity)).toBe('Duration must be a number, 0 or more.');
+    expect(draft.setDuration('B', -2)).toBe('Duration must be a number from 0 to 1,000,000,000.');
+    expect(draft.setDuration('B', Infinity)).toBe(
+      'Duration must be a number from 0 to 1,000,000,000.',
+    );
     expect(draft.setDuration('Z', 1)).toBe('Node "Z" does not exist.');
   });
 

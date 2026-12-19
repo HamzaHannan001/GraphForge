@@ -87,19 +87,27 @@ function clearResult() {
   analysisError.value = null;
 }
 
+// Two analyses can be in flight if a second button is clicked before the
+// first answers. Only the latest request may show its result.
+let runNumber = 0;
+
 async function run(name: string, task: () => Promise<Result>) {
+  const current = ++runNumber;
   running.value = name;
   analysisError.value = null;
   try {
-    result.value = await task();
+    const answer = await task();
+    if (current !== runNumber) return;
+    result.value = answer;
   } catch (cause) {
+    if (current !== runNumber) return;
     result.value = null;
     analysisError.value =
       cause instanceof ApiError && cause.code === 'CYCLE_DETECTED'
         ? 'This graph contains a circular dependency, so it has no critical path. Run "Find cycles" to see it.'
         : describeError(cause);
   } finally {
-    running.value = null;
+    if (current === runNumber) running.value = null;
   }
 }
 
@@ -167,8 +175,23 @@ function edit(outcome: string | null): boolean {
   return outcome === null;
 }
 
+/**
+ * The number typed into a duration field, or null if there is none. A cleared
+ * number field holds an empty string, and Number('') is 0: without this check
+ * an empty field was silently saved as a duration of 0.
+ */
+function typedDuration(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+const NO_DURATION = 'Enter a duration of 0 or more.';
+
 function addNode() {
-  if (edit(draft.addNode(newNode.id, Number(newNode.duration)))) {
+  const duration = typedDuration(newNode.duration);
+  if (duration === null) {
+    edit(NO_DURATION);
+    return;
+  }
+  if (edit(draft.addNode(newNode.id, duration))) {
     selectedEdge.value = null;
     selectedNode.value = newNode.id.trim();
     newNode.id = '';
@@ -183,9 +206,9 @@ function addEdge() {
 }
 
 function applyDuration() {
-  if (selectedNode.value !== null) {
-    edit(draft.setDuration(selectedNode.value, Number(durationInput.value)));
-  }
+  if (selectedNode.value === null) return;
+  const duration = typedDuration(durationInput.value);
+  edit(duration === null ? NO_DURATION : draft.setDuration(selectedNode.value, duration));
 }
 
 function removeSelectedNode() {
@@ -235,11 +258,15 @@ async function saveAsNewVersion() {
   }
 }
 
-onBeforeRouteLeave(() => {
+function confirmLeaving() {
   if (draft.dirty.value && !window.confirm('Leave without saving your changes to this graph?')) {
     return false;
   }
-});
+}
+onBeforeRouteLeave(confirmLeaving);
+// Going to another version of the graph (browser Back after a save, for
+// example) stays on this route, so it is an update, not a leave.
+onBeforeRouteUpdate(confirmLeaving);
 
 function downloadJson() {
   if (!data.value) return;
@@ -329,7 +356,7 @@ const inputClass =
               :selected-node="selectedNode"
               :selected-edge="selectedEdge"
               :arrangement="data.statistics.isAcyclic ? 'layered' : 'circle'"
-              :levels="data.levels"
+              :levels="draft.dirty.value ? null : data.levels"
               @select-node="selectedNode = $event"
               @select-edge="selectedEdge = $event"
             />

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  MAX_DURATION,
   MAX_WORKERS,
   SCHEDULING_STRATEGY_IDS,
   type GraphStatistics,
@@ -67,8 +68,13 @@ function addEdit() {
     editError.value = `"${id}" is not a task of this graph.`;
     return;
   }
-  if (typeof duration !== 'number' || !Number.isFinite(duration) || duration < 0) {
-    editError.value = 'Enter a duration of 0 or more.';
+  if (
+    typeof duration !== 'number' ||
+    !Number.isFinite(duration) ||
+    duration < 0 ||
+    duration > MAX_DURATION
+  ) {
+    editError.value = 'Enter a duration from 0 to 1,000,000,000.';
     return;
   }
   edits.value = [...edits.value.filter((entry) => entry.id !== id), { id, duration }];
@@ -87,25 +93,34 @@ const comparing = ref(false);
 const failure = ref<string | null>(null);
 
 // The API schedules the graph under both configurations and reports the differences.
+let compareNumber = 0;
+
 async function compare() {
   if (!inputsValid.value) return;
+  const current = ++compareNumber;
   comparing.value = true;
   failure.value = null;
   try {
-    result.value = await api.post<WhatIfAnalysis>(`/api/graphs/${graphId.value}/what-if`, {
+    const answer = await api.post<WhatIfAnalysis>(`/api/graphs/${graphId.value}/what-if`, {
       baseline: { ...baseline },
       scenario: { ...scenario, durations: edits.value },
     });
+    if (current !== compareNumber) return;
+    result.value = answer;
   } catch (cause) {
+    if (current !== compareNumber) return;
     result.value = null;
     failure.value = describeError(cause);
   } finally {
-    comparing.value = false;
+    if (current === compareNumber) comparing.value = false;
   }
 }
 
-// A result describes one set of inputs; drop it when they change.
+// A result describes one set of inputs; drop it when they change, together
+// with any answer still on its way for the old inputs.
 watch([baseline, scenario, edits, graphId], () => {
+  compareNumber += 1;
+  comparing.value = false;
   result.value = null;
   failure.value = null;
 });

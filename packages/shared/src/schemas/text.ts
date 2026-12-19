@@ -8,6 +8,7 @@
  *   different such strings would also be sent to the database as the same
  *   replacement character.
  */
+// eslint-disable-next-line no-control-regex -- matching the NUL character is the purpose
 const UNSTORABLE = /\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 export const UNSTORABLE_TEXT_MESSAGE =

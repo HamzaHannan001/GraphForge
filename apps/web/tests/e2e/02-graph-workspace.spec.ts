@@ -4,6 +4,7 @@ import {
   canvas,
   expect,
   getStoredGraph,
+  paintedPixels,
   graphOf,
   seedGraph,
   test,
@@ -65,6 +66,11 @@ test.describe('graph of the specification example', () => {
   test('editing creates version 2 and leaves version 1 untouched', async ({ page }) => {
     await page.getByRole('tab', { name: /edit/i }).click();
     await page.getByLabel('New node id').fill('DEPLOY');
+    // An empty duration is refused; it used to be saved silently as 0.
+    await page.getByLabel('New node duration').fill('');
+    await page.getByRole('button', { name: 'Add node' }).click();
+    await expect(page.getByText('Enter a duration of 0 or more.')).toBeVisible();
+    expect(await canvas(page, 'cy.nodes().length')).toBe(5);
     await page.getByLabel('New node duration').fill('4');
     await page.getByRole('button', { name: 'Add node' }).click();
     await waitForCanvas(page, 6);
@@ -160,4 +166,40 @@ test('node ids containing HTML are shown as text and never run', async ({ page }
     await page.evaluate(() => (window as unknown as { __xss?: number }).__xss),
   ).toBeUndefined();
   expect(await page.locator('main img, main i').count()).toBe(0);
+});
+
+test('a slow answer does not replace the result of a later request', async ({ page }) => {
+  const { graphId } = await seedGraph('Slow answers', SPEC_GRAPH);
+  // The critical path answer is held back for a second.
+  await page.route('**/critical-path', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+  await page.goto(`/graphs/${graphId}`);
+  await waitForCanvas(page, 5);
+
+  await page.getByRole('button', { name: 'Critical path' }).click();
+  await page.getByRole('button', { name: 'Topological sort' }).click();
+  await expect(page.getByText('A valid execution order exists.')).toBeVisible();
+  await page.waitForTimeout(1500); // the held-back answer has arrived by now
+  await expect(page.getByText('A valid execution order exists.')).toBeVisible();
+  await expect(page.getByText('Minimum completion time:')).toHaveCount(0);
+});
+
+test('timeline labels show ids that look like numbers unchanged', async ({ page }) => {
+  const { graphId } = await seedGraph(
+    'Numeric ids',
+    graphOf(
+      [
+        ['007', 40],
+        ['build', 40],
+      ],
+      [['007', 'build']],
+    ),
+  );
+  await page.goto(`/graphs/${graphId}/optimize`);
+  await expect(page.getByText('Makespan by scheduling strategy')).toBeVisible();
+  await expect.poll(() => paintedPixels(page, 'Timeline of the')).toBeGreaterThan(1000);
+  if (process.env.GANTT_SHOT)
+    await page.screenshot({ path: process.env.GANTT_SHOT, fullPage: true });
 });

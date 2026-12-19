@@ -1,4 +1,5 @@
 import {
+  MAX_DURATION,
   graphNodeInputSchema,
   type GraphEdgeInput,
   type GraphInput,
@@ -40,7 +41,9 @@ export function useGraphDraft() {
   }
 
   function setDuration(id: string, duration: number): string | null {
-    if (!Number.isFinite(duration) || duration < 0) return 'Duration must be a number, 0 or more.';
+    if (!Number.isFinite(duration) || duration < 0 || duration > MAX_DURATION) {
+      return 'Duration must be a number from 0 to 1,000,000,000.';
+    }
     if (!hasNode(id)) return `Node "${id}" does not exist.`;
     nodes.value = nodes.value.map((node) => (node.id === id ? { ...node, duration } : node));
     dirty.value = true;
