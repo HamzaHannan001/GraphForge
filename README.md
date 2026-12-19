@@ -10,14 +10,15 @@ can run in parallel, and what must be rebuilt when one module changes.
 GraphForge is an analysis and simulation tool. It does not compile software or replace build
 systems such as npm, Maven or Gradle.
 
-> **Project status: what-if analysis (Day 17 of 21).** Implemented: the graph engine (BFS, DFS,
+> **Project status: tested end to end (Day 18 of 21).** Implemented: the graph engine (BFS, DFS,
 > topological sorting, cycle detection, Tarjan's SCC, critical path), four task schedulers with
 > simulation metrics, incremental rebuild analysis, PostgreSQL persistence with immutable graph
 > versions, the REST API, and a web app with a dashboard, projects, an interactive graph view and
 > an Optimization Lab (strategy comparison, Gantt timeline, worker scaling), and measured
 > benchmarks of every algorithm (`docs/benchmark-results.md`, with charts and CSV export in the
-> app), and what-if analysis that compares two build configurations. CI/CD and deployment are not
-> implemented yet.
+> app), and what-if analysis that compares two build configurations. It is covered by 683 unit and
+> integration tests, 20 browser tests and a load test (`docs/testing-strategy.md`). CI/CD and
+> deployment are not implemented yet.
 
 ## Tech stack
 
@@ -65,7 +66,9 @@ pnpm dev:web   # http://localhost:3000
 
 | Command                 | What it does                                             |
 | ----------------------- | -------------------------------------------------------- |
-| `pnpm test`             | Run all unit tests (Vitest)                              |
+| `pnpm test`             | Run all unit and integration tests (Vitest)              |
+| `pnpm test:coverage`    | The same, with a coverage report per package             |
+| `pnpm test:e2e`         | Build the web app and run the browser tests (Playwright) |
 | `pnpm typecheck`        | Type-check every package                                 |
 | `pnpm lint`             | Lint with ESLint                                         |
 | `pnpm format`           | Format with Prettier                                     |

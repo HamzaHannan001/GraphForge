@@ -376,3 +376,69 @@ describe('POST /api/graphs/:id/what-if', () => {
     expect(response.statusCode).toBe(404);
   });
 });
+
+describe('POST /api/graphs/:id/scaling', () => {
+  it('reports the parallel strategies for 1 to 16 workers by default', async () => {
+    const response = await app.inject({ method: 'POST', url: `/api/graphs/${chainId}/scaling` });
+    expect(response.statusCode).toBe(200);
+    const { data } = response.json();
+    expect(data.upTo).toBe(16);
+    expect(data.criticalPathLength).toBe(11);
+    expect(data.series.map((s: { strategy: string }) => s.strategy)).toEqual([
+      'fifo',
+      'critical-path-first',
+      'longest-processing-time',
+    ]);
+    for (const series of data.series) {
+      expect(series.makespans).toHaveLength(16);
+      // One worker: the total work. Four or more: everything starts at once.
+      expect(series.makespans[0]).toBe(15);
+      expect(series.makespans[3]).toBe(11);
+      expect(series.makespans[15]).toBe(11);
+    }
+    // Two workers is where the strategies differ.
+    expect(data.series.map((s: { makespans: number[] }) => s.makespans[1])).toEqual([13, 11, 13]);
+  });
+
+  it('agrees with the scaling part of a simulation', async () => {
+    const strategies = ['fifo', 'longest-processing-time'];
+    const simulated = (
+      await post(`/api/graphs/${specId}/simulate`, { workers: 2, strategies, scalingUpTo: 6 })
+    ).json().data.scaling;
+    const scaled = (await post(`/api/graphs/${specId}/scaling`, { upTo: 6, strategies })).json()
+      .data;
+    expect(scaled.series).toEqual(simulated);
+    expect(scaled.criticalPathLength).toBe(23);
+  });
+
+  it('accepts the sequential strategy when asked: a flat line', async () => {
+    const { data } = (
+      await post(`/api/graphs/${chainId}/scaling`, { upTo: 3, strategies: ['sequential'] })
+    ).json();
+    expect(data.series).toEqual([{ strategy: 'sequential', makespans: [15, 15, 15] }]);
+  });
+
+  it('handles an empty graph', async () => {
+    const { data } = (await post(`/api/graphs/${emptyId}/scaling`, { upTo: 2 })).json();
+    expect(data.criticalPathLength).toBe(0);
+    expect(data.series.every((s: { makespans: number[] }) => s.makespans.join() === '0,0')).toBe(
+      true,
+    );
+  });
+
+  it('returns 409 for a cyclic graph, 400 for bad input and 404 for an unknown graph', async () => {
+    expect((await post(`/api/graphs/${cyclicId}/scaling`, {})).statusCode).toBe(409);
+    for (const body of [
+      { upTo: 0 },
+      { upTo: 65 },
+      { upTo: 2.5 },
+      { strategies: [] },
+      { strategies: ['fifo', 'fifo'] },
+      { strategies: ['magic'] },
+    ]) {
+      const response = await post(`/api/graphs/${specId}/scaling`, body);
+      expect(response.statusCode, JSON.stringify(body)).toBe(400);
+    }
+    expect((await post(`/api/graphs/${MISSING_ID}/scaling`, {})).statusCode).toBe(404);
+  });
+});

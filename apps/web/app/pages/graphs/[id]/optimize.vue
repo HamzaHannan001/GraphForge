@@ -5,6 +5,7 @@ import {
   type GraphValidationAnalysis,
   type GraphVersionDetail,
   type IncrementalAnalysis,
+  type ScalingAnalysis,
   type SchedulingStrategyId,
   type SimulationAnalysis,
 } from '@graphforge/shared';
@@ -59,7 +60,6 @@ async function simulate() {
   try {
     const result = await api.post<SimulationAnalysis>(`/api/graphs/${graphId.value}/simulate`, {
       workers: workers.value,
-      scalingUpTo: SCALING_LIMIT,
     });
     // A slower, older request must not overwrite a newer answer.
     if (current !== requestNumber) return;
@@ -74,7 +74,35 @@ async function simulate() {
   }
 }
 
-watch(canSchedule, (ready) => ready && simulate(), { immediate: true });
+// The scaling chart covers every worker count, so it does not depend on the
+// count being viewed. It is requested once: on a large graph it costs far more
+// than one simulation (48 schedules instead of 4).
+const scaling = ref<ScalingAnalysis | null>(null);
+const scalingError = ref<string | null>(null);
+
+async function loadScaling() {
+  const id = graphId.value;
+  scaling.value = null;
+  scalingError.value = null;
+  try {
+    const result = await api.post<ScalingAnalysis>(`/api/graphs/${id}/scaling`, {
+      upTo: SCALING_LIMIT,
+    });
+    if (id === graphId.value) scaling.value = result;
+  } catch (cause) {
+    if (id === graphId.value) scalingError.value = describeError(cause);
+  }
+}
+
+watch(
+  canSchedule,
+  (ready) => {
+    if (!ready) return;
+    void simulate();
+    void loadScaling();
+  },
+  { immediate: true },
+);
 
 let debounce: ReturnType<typeof setTimeout> | undefined;
 watch(workers, () => {
@@ -106,10 +134,8 @@ const barScale = computed(() =>
 );
 const share = (value: number) => (barScale.value > 0 ? (value / barScale.value) * 100 : 0);
 
-// The sequential strategy always uses one worker, so its line would be flat.
-const scalingSeries = computed(() =>
-  (simulation.value?.scaling ?? []).filter((series) => series.strategy !== 'sequential'),
-);
+// The API leaves out the sequential strategy: it always uses one worker, so its line would be flat.
+const scalingSeries = computed(() => scaling.value?.series ?? []);
 
 const formatPercent = (fraction: number) => `${formatDecimal(fraction * 100)}%`;
 
@@ -413,7 +439,7 @@ const inputClass =
 
           <!-- Scaling -->
           <UiCard
-            v-if="scalingSeries.length > 0 && selectedResult"
+            v-if="scaling && scalingSeries.length > 0"
             class="mt-6"
             title="Makespan by number of workers"
             :description="`1 to ${SCALING_LIMIT} workers. Adding workers stops helping once the critical path is reached.`"
@@ -421,7 +447,7 @@ const inputClass =
             <ClientOnly>
               <ScalingChart
                 :series="scalingSeries"
-                :critical-path-length="selectedResult.metrics.criticalPathLength"
+                :critical-path-length="scaling.criticalPathLength"
               />
             </ClientOnly>
             <details class="mt-3 text-xs text-ink-muted">
@@ -456,6 +482,18 @@ const inputClass =
               </div>
             </details>
           </UiCard>
+
+          <UiNotice
+            v-else-if="scalingError"
+            class="mt-6"
+            tone="bad"
+            title="The scaling chart could not be loaded"
+          >
+            {{ scalingError }}
+          </UiNotice>
+          <p v-else-if="!scaling" class="mt-6 text-sm text-ink-muted" aria-live="polite">
+            Calculating makespan for 1 to {{ SCALING_LIMIT }} workers…
+          </p>
 
           <!-- Incremental rebuild -->
           <UiCard

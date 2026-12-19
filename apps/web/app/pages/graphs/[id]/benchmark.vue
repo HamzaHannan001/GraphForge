@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import type { GraphBenchmark, GraphVersionDetail } from '@graphforge/shared';
+import {
+  maxTotalBenchmarkRuns,
+  type GraphBenchmark,
+  type GraphVersionDetail,
+} from '@graphforge/shared';
 
 const RUN_OPTIONS = [5, 10, 20, 30];
 
@@ -21,7 +25,33 @@ const {
 );
 const loading = computed(() => status.value === 'idle' || status.value === 'pending');
 
+// The measurement blocks the API, so large graphs get fewer runs. The API
+// enforces the same limit; computing it here keeps the form from offering
+// choices that would be refused.
+const allowedRuns = computed(() =>
+  version.value
+    ? maxTotalBenchmarkRuns(version.value.graph.nodes.length, version.value.graph.edges.length)
+    : RUN_OPTIONS[RUN_OPTIONS.length - 1]! + 2,
+);
+const warmup = computed(() => (allowedRuns.value >= 7 ? 2 : allowedRuns.value >= 3 ? 1 : 0));
+const runOptions = computed(() => {
+  const most = allowedRuns.value - warmup.value;
+  const fitting = RUN_OPTIONS.filter((option) => option <= most);
+  if (fitting.length > 0) return fitting;
+  return most >= 1 ? [most] : [];
+});
+const limited = computed(() => runOptions.value.length < RUN_OPTIONS.length || warmup.value < 2);
+
 const runs = ref(10);
+watch(
+  runOptions,
+  (options) => {
+    if (options.includes(runs.value)) return;
+    // The largest choice that is not above the usual 10.
+    runs.value = options.filter((option) => option <= 10).pop() ?? options[0] ?? 0;
+  },
+  { immediate: true },
+);
 const result = ref<GraphBenchmark | null>(null);
 const measuring = ref(false);
 const failure = ref<string | null>(null);
@@ -38,7 +68,7 @@ async function measure() {
   try {
     result.value = await api.post<GraphBenchmark>(`/api/graphs/${graphId.value}/benchmark`, {
       runs: runs.value,
-      warmup: 2,
+      warmup: warmup.value,
     });
   } catch (cause) {
     result.value = null;
@@ -83,12 +113,17 @@ async function measure() {
               class="mt-1 block h-9 rounded-md border border-line-strong bg-raised px-2 text-sm text-ink"
               :disabled="measuring"
             >
-              <option v-for="option in RUN_OPTIONS" :key="option" :value="option">
+              <option v-for="option in runOptions" :key="option" :value="option">
                 {{ option }}
               </option>
             </select>
           </label>
-          <UiButton variant="primary" :loading="measuring" @click="measure">
+          <UiButton
+            variant="primary"
+            :loading="measuring"
+            :disabled="runOptions.length === 0"
+            @click="measure"
+          >
             {{ result ? 'Measure again' : 'Measure' }}
           </UiButton>
           <p class="pb-2 text-xs text-ink-faint" aria-live="polite">
@@ -99,6 +134,21 @@ async function measure() {
             }}
           </p>
         </div>
+
+        <UiNotice
+          v-if="runOptions.length === 0"
+          class="mt-4"
+          tone="warn"
+          title="Too large to measure here"
+          data-test="benchmark-limit"
+        >
+          Measuring blocks the API while it runs, so graphs of this size are not measured through
+          it. Run <code class="font-mono">pnpm benchmark</code> on the command line instead.
+        </UiNotice>
+        <p v-else-if="limited" class="mt-3 text-xs text-ink-faint" data-test="benchmark-limit">
+          This is a large graph, so at most {{ allowedRuns }} runs in total (warm-up and timed) are
+          allowed per request: measuring blocks the API while it runs.
+        </p>
 
         <UiNotice v-if="failure" class="mt-4" tone="bad" title="Measurement failed">
           {{ failure }}

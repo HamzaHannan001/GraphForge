@@ -7,8 +7,19 @@ import { z } from 'zod';
  * (duplicate node ids, duplicate edges, edges that reference unknown nodes)
  * are enforced by graph validation, which is added with the graph engine.
  */
+/**
+ * Longest node id accepted. Ids are stored in a unique database index, which
+ * cannot hold arbitrarily long values (PostgreSQL limits an index entry to
+ * about 2,700 bytes); 200 characters is at most 800 bytes of UTF-8.
+ */
+export const MAX_NODE_ID_LENGTH = 200;
+
 export const graphNodeInputSchema = z.object({
-  id: z.string().trim().min(1, 'Node id must not be empty'),
+  id: z
+    .string()
+    .trim()
+    .min(1, 'Node id must not be empty')
+    .max(MAX_NODE_ID_LENGTH, `Node id must be at most ${MAX_NODE_ID_LENGTH} characters`),
   duration: z.number().finite().nonnegative('Duration must be zero or greater'),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });

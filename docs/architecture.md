@@ -37,6 +37,7 @@ The repository is a pnpm workspace.
 | `apps/api`            | `@graphforge/api`        | Fastify REST API: HTTP, validation, persistence                                  |
 | `packages/algorithms` | `@graphforge/algorithms` | All graph and scheduling algorithms, written by hand                             |
 | `packages/shared`     | `@graphforge/shared`     | Zod schemas, inferred types and constants shared by both apps                    |
+| `load-tests/`         | -                        | k6 load test of the API; see `testing-strategy.md`                               |
 | `benchmarks/`         | `@graphforge/benchmarks` | Seeded graph generators and the benchmark runner; see `benchmark-methodology.md` |
 | `datasets/`           | -                        | Generated, reproducible sample graphs                                            |
 | `docs/`               | -                        | Technical documentation                                                          |

@@ -1,5 +1,6 @@
 import {
   compareStrategies,
+  criticalPathAnalysis,
   incrementalRebuild,
   inducedSubgraph,
   whatIf,
@@ -10,6 +11,8 @@ import {
 import type {
   IncrementalAnalysis,
   IncrementalRequest,
+  ScalingAnalysis,
+  ScalingRequest,
   SimulateRequest,
   SimulationAnalysis,
   StrategySimulation,
@@ -123,5 +126,23 @@ export function analyseWhatIf(graph: Graph, request: WhatIfRequest): WhatIfAnaly
     differenceCount: ranked.length,
     differences: ranked.slice(0, DIFFERENCE_LIMIT).map((entry) => ({ ...entry })),
     differenceLimit: DIFFERENCE_LIMIT,
+  };
+}
+
+/**
+ * Makespan of each strategy for every worker count from 1 to `upTo`.
+ * Costs `strategies * upTo` schedules, which is why it is a separate request
+ * from the simulation: it does not depend on the worker count being viewed.
+ *
+ * @throws GraphError CYCLE_DETECTED if the graph is cyclic.
+ */
+export function analyseScaling(graph: Graph, request: ScalingRequest): ScalingAnalysis {
+  return {
+    upTo: request.upTo,
+    series: request.strategies.map((strategy) => ({
+      strategy,
+      makespans: workerScaling(graph, strategy, request.upTo).map((point) => point.makespan),
+    })),
+    criticalPathLength: criticalPathAnalysis(graph).projectDuration,
   };
 }

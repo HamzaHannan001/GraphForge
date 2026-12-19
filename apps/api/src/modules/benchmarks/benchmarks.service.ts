@@ -7,7 +7,12 @@ import {
   isBenchmarkReport,
   measureGraph,
 } from '@graphforge/benchmarks';
-import type { BenchmarkReport, GraphBenchmark, GraphBenchmarkRequest } from '@graphforge/shared';
+import {
+  maxTotalBenchmarkRuns,
+  type BenchmarkReport,
+  type GraphBenchmark,
+  type GraphBenchmarkRequest,
+} from '@graphforge/shared';
 import { AppError } from '../../errors';
 
 /** The file `pnpm benchmark` writes, relative to this source file. */
@@ -53,7 +58,7 @@ export async function loadBenchmarkReport(path: string): Promise<BenchmarkReport
  * Each timing surrounds only the algorithm call, so it contains no HTTP or
  * database time. The work runs on the server's single thread: other requests
  * wait until it finishes, which is why the run counts are capped by the
- * request schema.
+ * request schema and, for large graphs, by `maxTotalBenchmarkRuns`.
  */
 export function benchmarkGraph(data: GraphData, request: GraphBenchmarkRequest): GraphBenchmark {
   const known = new Set(BENCHMARK_CASES.map((benchmarkCase) => benchmarkCase.id));
@@ -75,6 +80,20 @@ export function benchmarkGraph(data: GraphData, request: GraphBenchmarkRequest):
     );
   }
 
+  // The measurement blocks this single-threaded server, so its size is limited.
+  const requested = request.warmup + request.runs;
+  const allowed = maxTotalBenchmarkRuns(data.nodes.length, data.edges.length);
+  if (requested > allowed) {
+    const size = `${data.nodes.length} nodes and ${data.edges.length} edges`;
+    throw new AppError(
+      422,
+      'BENCHMARK_TOO_LARGE',
+      allowed === 0
+        ? `This graph (${size}) is too large to benchmark through the API. Use \`pnpm benchmark\` instead.`
+        : `This graph has ${size}, so one request may ask for at most ${allowed} runs in total (warm-up + timed); ${requested} were requested. Ask for fewer runs, or use \`pnpm benchmark\`.`,
+      { maxTotalRuns: allowed, requestedRuns: requested },
+    );
+  }
   const graph = buildGraph(data);
   const cyclic = topologicalSortKahn(graph).hasCycle;
   const { rows, skipped } = measureGraph(

@@ -12,6 +12,8 @@ dist/
 
 # Test / coverage
 coverage/
+test-results/
+playwright-report/
 
 # Environment (never commit real credentials; .env.example is the template)
 .env

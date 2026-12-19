@@ -20,6 +20,8 @@
     "benchmark": "pnpm --filter @graphforge/benchmarks benchmark",
     "benchmark:report": "pnpm --filter @graphforge/benchmarks benchmark:report",
     "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter @graphforge/web test:e2e",
+    "test:coverage": "pnpm -r --filter=!@graphforge/web exec vitest run --coverage",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -30,6 +32,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.8",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-vue": "^10.13.0",

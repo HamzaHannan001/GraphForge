@@ -2,6 +2,7 @@ import { buildGraph, type Graph } from '@graphforge/algorithms';
 import {
   graphBenchmarkRequestSchema,
   idParamSchema,
+  scalingRequestSchema,
   incrementalRequestSchema,
   simulateRequestSchema,
   traverseRequestSchema,
@@ -23,6 +24,7 @@ import {
 import { benchmarkGraph } from '../benchmarks/benchmarks.service';
 import {
   analyseIncremental,
+  analyseScaling,
   analyseSimulation,
   analyseWhatIf,
 } from '../optimizer/optimizer.service';
@@ -80,6 +82,13 @@ export async function graphRoutes(app: FastifyInstance, options: { db: Database 
     const body = parseInput(simulateRequestSchema, request.body);
     const graph = await loadGraph(request.params);
     return ok(analyseSimulation(graph, body));
+  });
+
+  // Makespan against worker count. Many schedules, so it is requested separately.
+  app.post('/api/graphs/:id/scaling', async (request) => {
+    const body = parseInput(scalingRequestSchema, request.body);
+    const graph = await loadGraph(request.params);
+    return ok(analyseScaling(graph, body));
   });
 
   // What must be rebuilt after some nodes change, and how much time that saves.

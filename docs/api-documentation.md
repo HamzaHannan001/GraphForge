@@ -20,16 +20,18 @@ nodes).
 
 ### Status codes
 
-| Status | `error.code`                     | Meaning                                                        |
-| ------ | -------------------------------- | -------------------------------------------------------------- |
-| 200    |                                  | Success                                                        |
-| 201    |                                  | Resource created                                               |
-| 400    | `VALIDATION_ERROR`               | Malformed request: wrong fields, wrong types, id is not a UUID |
-| 404    | `NOT_FOUND`, `VERTEX_NOT_FOUND`  | Project / graph / start node does not exist                    |
-| 409    | `CYCLE_DETECTED`                 | The graph is cyclic and the operation needs an acyclic graph   |
-| 415    | `FST_ERR_CTP_INVALID_MEDIA_TYPE` | A body was sent with a content type other than JSON            |
-| 422    | `INVALID_GRAPH`                  | The graph document is well-formed but structurally invalid     |
-| 500    | `INTERNAL_ERROR`                 | Unexpected server error (details are logged, never returned)   |
+| Status | `error.code`                     | Meaning                                                         |
+| ------ | -------------------------------- | --------------------------------------------------------------- |
+| 200    |                                  | Success                                                         |
+| 201    |                                  | Resource created                                                |
+| 400    | `VALIDATION_ERROR`               | Malformed request: wrong fields, wrong types, id is not a UUID  |
+| 404    | `NOT_FOUND`, `VERTEX_NOT_FOUND`  | Project / graph / start node does not exist                     |
+| 409    | `CYCLE_DETECTED`                 | The graph is cyclic and the operation needs an acyclic graph    |
+| 413    | `FST_ERR_CTP_BODY_TOO_LARGE`     | The request body is larger than 10 MB                           |
+| 415    | `FST_ERR_CTP_INVALID_MEDIA_TYPE` | A body was sent with a content type other than JSON             |
+| 422    | `INVALID_GRAPH`                  | The graph document is well-formed but structurally invalid      |
+| 422    | `BENCHMARK_TOO_LARGE`            | Too many benchmark runs were requested for a graph of this size |
+| 500    | `INTERNAL_ERROR`                 | Unexpected server error (details are logged, never returned)    |
 
 Send `Content-Type: application/json` with every request that has a body. `POST` endpoints that
 take no input may be called with no body or with `{}`.
@@ -145,7 +147,8 @@ Validation happens in two steps:
    ```
 
 Nothing is stored when validation fails. The version, its nodes and its edges are written in one
-database transaction. Maximum body size is 10 MB.
+database transaction. Maximum body size is 10 MB (`413` above it). A node id may be at most 200
+characters (`400 VALIDATION_ERROR`): ids are stored in a unique database index.
 
 ## Graphs
 
@@ -311,6 +314,33 @@ that can still be executed, and `unprocessed` lists the nodes blocked by a circu
 - `scaling` is `null` unless `scalingUpTo` was sent. `makespans[i]` is for `i + 1` workers.
 - `409 CYCLE_DETECTED` for a cyclic graph.
 
+### `POST /api/graphs/:id/scaling` - makespan by number of workers
+
+Schedules the graph once per strategy and worker count. It is separate from `simulate` because it
+does not depend on one worker count and costs many more schedules; a page showing both should
+request it once.
+
+| Field        | Type     | Notes                                                                                   |
+| ------------ | -------- | --------------------------------------------------------------------------------------- |
+| `upTo`       | integer  | Optional, 1 to 64, default 16                                                           |
+| `strategies` | string[] | Optional, no repeats. Default: `fifo`, `critical-path-first`, `longest-processing-time` |
+
+The body may be omitted.
+
+```json
+{
+  "success": true,
+  "data": {
+    "upTo": 4,
+    "series": [{ "strategy": "fifo", "makespans": [15, 13, 12, 11] }],
+    "criticalPathLength": 11
+  }
+}
+```
+
+- `makespans[i]` is for `i + 1` workers. `criticalPathLength` is the value no worker count can beat.
+- `409 CYCLE_DETECTED` for a cyclic graph; `400 VALIDATION_ERROR` for out-of-range input.
+
 ### `POST /api/graphs/:id/incremental` - incremental rebuild analysis
 
 | Body field | Type     | Rules                                                       |
@@ -437,6 +467,9 @@ because the graph is cyclic).
 
 - The server is single-threaded: other requests wait while this one runs. That is why the run
   counts are capped.
+- `422 BENCHMARK_TOO_LARGE` if `(warmup + runs) x (nodes + edges)` exceeds 400,000.
+  `error.details` is `{ "maxTotalRuns": 4, "requestedRuns": 12 }`; `maxTotalRuns` is 0 when the
+  graph cannot be benchmarked through the API at all (use `pnpm benchmark`).
 - `422 EMPTY_GRAPH` if the graph has no nodes.
 - `400 VALIDATION_ERROR` for an unknown algorithm id or an out-of-range count.
 

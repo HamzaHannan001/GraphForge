@@ -159,3 +159,12 @@ export interface WhatIfAnalysis {
   differences: TaskDifferenceInfo[];
   differenceLimit: number;
 }
+
+/** Result of `POST /api/graphs/:id/scaling`. */
+export interface ScalingAnalysis {
+  /** Largest worker count reported. */
+  upTo: number;
+  series: ScalingSeries[];
+  /** The makespan no number of workers can go below. */
+  criticalPathLength: number;
+}

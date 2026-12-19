@@ -9,3 +9,5 @@ prompt.txt
 benchmarks/results
 datasets/*.json
 docs/benchmark-results.md
+test-results
+playwright-report

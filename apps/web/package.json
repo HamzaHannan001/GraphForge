@@ -9,6 +9,8 @@
     "build": "nuxt build",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
+    "test": "vitest run",
+    "test:e2e": "nuxt build && playwright test",
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {
@@ -25,6 +27,7 @@
     "vue-router": "^4.6.5"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "vue-tsc": "^3.4.1"
   }
 }

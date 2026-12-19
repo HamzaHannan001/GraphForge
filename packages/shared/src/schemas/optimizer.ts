@@ -82,3 +82,23 @@ export const whatIfRequestSchema = z.object({
 });
 
 export type WhatIfRequest = z.infer<typeof whatIfRequestSchema>;
+
+/** Body of `POST /api/graphs/:id/scaling`. */
+export const scalingRequestSchema = z
+  .object({
+    /** Report the makespan for every worker count from 1 up to this number. */
+    upTo: workerCountSchema.default(16),
+    /**
+     * Strategies to report. Defaults to the parallel ones: `sequential` always
+     * uses one worker, so its makespan does not change with the worker count.
+     */
+    strategies: z
+      .array(schedulingStrategySchema)
+      .min(1, 'Choose at least one strategy')
+      .refine((list) => new Set(list).size === list.length, 'Strategies must not repeat')
+      .default(['fifo', 'critical-path-first', 'longest-processing-time']),
+  })
+  // A POST without a body means "use the defaults".
+  .default({ upTo: 16, strategies: ['fifo', 'critical-path-first', 'longest-processing-time'] });
+
+export type ScalingRequest = z.infer<typeof scalingRequestSchema>;
