@@ -6,6 +6,7 @@ import { toErrorResponse } from './errors';
 import { graphRoutes } from './modules/graphs/graphs.routes';
 import { healthRoutes } from './modules/health/health.routes';
 import { projectRoutes } from './modules/projects/projects.routes';
+import { dashboardRoutes } from './modules/reports/dashboard.routes';
 
 export interface BuildAppOptions {
   /** Origin allowed to call the API from a browser. */
@@ -57,6 +58,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   if (options.db !== undefined) {
     await app.register(projectRoutes, { db: options.db });
     await app.register(graphRoutes, { db: options.db });
+    await app.register(dashboardRoutes, { db: options.db });
   }
 
   return app;

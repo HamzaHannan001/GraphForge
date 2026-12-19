@@ -1,53 +1,127 @@
 <script setup lang="ts">
-import { APP_TAGLINE, type ApiResponse } from '@graphforge/shared';
+import { APP_TAGLINE, type DashboardSummary } from '@graphforge/shared';
 
-interface HealthStatus {
-  service: string;
-  status: 'ok';
-  uptimeSeconds: number;
-  timestamp: string;
-}
+useHead({ title: 'Dashboard · GraphForge' });
 
-const config = useRuntimeConfig();
+const api = useApi();
 
-// Client-only: the page must still render when the API is not running.
-const { data, status } = useFetch<ApiResponse<HealthStatus>>('/api/health', {
-  baseURL: config.public.apiBase,
-  server: false,
-  lazy: true,
-});
+// Loaded in the browser so the page shell renders even when the API is down.
+const { data, error, status, refresh } = useAsyncData(
+  'dashboard',
+  () => api.get<DashboardSummary>('/api/dashboard'),
+  { server: false, lazy: true },
+);
 
-const apiState = computed<'checking' | 'online' | 'offline'>(() => {
-  if (status.value === 'idle' || status.value === 'pending') return 'checking';
-  return data.value?.success === true ? 'online' : 'offline';
-});
+const loading = computed(() => status.value === 'idle' || status.value === 'pending');
 </script>
 
 <template>
-  <section class="space-y-6">
-    <div class="space-y-2">
-      <h1 class="text-2xl font-semibold tracking-tight">Dependency intelligence for your builds</h1>
-      <p class="text-sm text-zinc-400">{{ APP_TAGLINE }}</p>
-    </div>
+  <div>
+    <PageHeader title="Dashboard" :description="APP_TAGLINE">
+      <template #actions>
+        <UiButton variant="primary" to="/projects">Open projects</UiButton>
+      </template>
+    </PageHeader>
 
-    <div class="rounded-lg border border-zinc-800 bg-zinc-900/50 p-4">
-      <div class="flex items-center justify-between gap-4">
-        <div>
-          <p class="text-sm font-medium">API connection</p>
-          <p class="font-mono text-xs text-zinc-500">{{ config.public.apiBase }}</p>
-        </div>
-        <span
-          class="rounded-full border px-2.5 py-0.5 font-mono text-xs"
-          :class="{
-            'border-zinc-700 text-zinc-400': apiState === 'checking',
-            'border-emerald-800 text-emerald-400': apiState === 'online',
-            'border-red-900 text-red-400': apiState === 'offline',
-          }"
-          data-testid="api-status"
-        >
-          {{ apiState }}
-        </span>
+    <UiNotice v-if="error" tone="bad" title="Could not load the dashboard">
+      <p>{{ describeError(error) }}</p>
+      <UiButton class="mt-3" size="sm" @click="refresh()">Try again</UiButton>
+    </UiNotice>
+
+    <template v-else>
+      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" :aria-busy="loading">
+        <UiStat
+          label="Projects"
+          :value="data ? formatCount(data.projectCount) : null"
+          :hint="data ? `${formatCount(data.graphVersionCount)} graph versions stored` : undefined"
+        />
+        <UiStat
+          label="Nodes"
+          :value="data ? formatCount(data.totalNodes) : null"
+          hint="In the current graph of every project"
+        />
+        <UiStat
+          label="Edges"
+          :value="data ? formatCount(data.totalEdges) : null"
+          hint="Dependencies between those nodes"
+        />
+        <UiStat
+          label="Projects with cycles"
+          :value="data ? formatCount(data.projectsWithCycles) : null"
+          :tone="data && data.projectsWithCycles > 0 ? 'bad' : 'ok'"
+          :hint="
+            data
+              ? `${formatCount(data.cyclicComponentCount)} circular dependency groups`
+              : undefined
+          "
+        />
+        <UiStat
+          label="Average graph depth"
+          :value="
+            data && data.averageGraphDepth !== null ? formatDecimal(data.averageGraphDepth) : null
+          "
+          hint="Longest dependency chain, averaged over acyclic graphs"
+        />
       </div>
-    </div>
-  </section>
+
+      <UiCard
+        class="mt-6"
+        title="Recent graph versions"
+        description="The latest graphs imported or saved, across all projects."
+        flush
+      >
+        <p v-if="loading" class="px-5 py-6 text-sm text-ink-muted">Loading…</p>
+        <div v-else-if="data && data.recentVersions.length === 0" class="px-5 py-8 text-center">
+          <p class="text-sm text-ink-muted">No graphs yet.</p>
+          <p class="mt-1 text-xs text-ink-faint">
+            Create a project and import a dependency graph to get started.
+          </p>
+          <UiButton class="mt-4" variant="primary" size="sm" to="/projects">
+            Create a project
+          </UiButton>
+        </div>
+        <div v-else-if="data" class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="text-xs text-ink-faint">
+              <tr class="border-b border-line">
+                <th class="px-5 py-2.5 font-medium">Project</th>
+                <th class="px-5 py-2.5 font-medium">Version</th>
+                <th class="px-5 py-2.5 text-right font-medium">Nodes</th>
+                <th class="px-5 py-2.5 text-right font-medium">Edges</th>
+                <th class="px-5 py-2.5 font-medium">Created</th>
+                <th class="px-5 py-2.5"><span class="sr-only">Open</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="version in data.recentVersions"
+                :key="version.id"
+                class="border-b border-line last:border-b-0"
+              >
+                <td class="px-5 py-3">
+                  <NuxtLink
+                    :to="`/projects/${version.projectId}`"
+                    class="font-medium hover:text-accent"
+                  >
+                    {{ version.projectName }}
+                  </NuxtLink>
+                </td>
+                <td class="px-5 py-3">
+                  <UiBadge>v{{ version.version }}</UiBadge>
+                </td>
+                <td class="tabular px-5 py-3 text-right">{{ formatCount(version.nodeCount) }}</td>
+                <td class="tabular px-5 py-3 text-right">{{ formatCount(version.edgeCount) }}</td>
+                <td class="px-5 py-3 text-ink-muted">{{ formatDateTime(version.createdAt) }}</td>
+                <td class="px-5 py-3 text-right">
+                  <UiButton size="sm" variant="ghost" :to="`/graphs/${version.id}`">
+                    Open graph
+                  </UiButton>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </UiCard>
+    </template>
+  </div>
 </template>

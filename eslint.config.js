@@ -47,6 +47,8 @@ export default tseslint.config(
       'no-undef': 'off',
       // Nuxt pages/layouts are named by file path (index.vue, default.vue).
       'vue/multi-word-component-names': 'off',
+      // Optional props are typed with TypeScript; `undefined` is their intended default.
+      'vue/require-default-prop': 'off',
     },
   },
 

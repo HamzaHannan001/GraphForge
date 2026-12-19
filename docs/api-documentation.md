@@ -260,6 +260,41 @@ that can still be executed, and `unprocessed` lists the nodes blocked by a circu
 `projectDuration` assumes unlimited workers. `409 CYCLE_DETECTED` for a cyclic graph, with
 `error.details.unprocessed` listing the blocked nodes.
 
+## Dashboard
+
+### `GET /api/dashboard`
+
+Figures for the dashboard, computed from stored data at request time. "Current" means the latest
+graph version of each project.
+
+```json
+{
+  "projectCount": 3,
+  "graphVersionCount": 5,
+  "totalNodes": 9,
+  "totalEdges": 7,
+  "projectsWithCycles": 1,
+  "cyclicComponentCount": 2,
+  "averageGraphDepth": 2,
+  "recentVersions": [
+    {
+      "id": "9f1e...",
+      "projectId": "5b0c...",
+      "projectName": "Payments",
+      "version": 2,
+      "nodeCount": 4,
+      "edgeCount": 3,
+      "createdAt": "..."
+    }
+  ]
+}
+```
+
+- `totalNodes` / `totalEdges` count the current graph of every project, not older versions.
+- `averageGraphDepth` is the mean of the maximum dependency depth over current graphs that are
+  acyclic and non-empty; `null` when there is none.
+- `recentVersions` holds at most 8 entries, newest first.
+
 ## Not implemented yet
 
 `POST /api/graphs/:id/simulate`, `/incremental` and `/benchmark` belong to later milestones.

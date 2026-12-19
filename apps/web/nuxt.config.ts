@@ -10,6 +10,9 @@ export default defineNuxtConfig({
 
   modules: ['@pinia/nuxt'],
 
+  // Components are referenced by file name (UiButton), not by folder path (CommonUiButton).
+  components: [{ path: '~/components', pathPrefix: false }],
+
   css: ['~/assets/css/main.css'],
 
   vite: {

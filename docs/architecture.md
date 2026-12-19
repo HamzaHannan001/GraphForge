@@ -1,6 +1,6 @@
 # GraphForge Architecture
 
-> Status: reflects the repository as of the Day 8 milestone (persistence and REST API). Sections marked
+> Status: reflects the repository as of the Day 9 milestone (dashboard and project workspace). Sections marked
 > _planned_ describe the agreed design for work that has not been implemented yet.
 
 ## 1. Overview
@@ -102,6 +102,27 @@ selects what the graph view should highlight. It contains no algorithm logic.
 
 Errors are converted to the response envelope in one function (`src/errors.ts`), which also maps
 algorithm errors to HTTP statuses: unknown node 404, cyclic graph 409, invalid graph 422.
+
+### Frontend structure (`apps/web`)
+
+| Location                    | Contents                                                                             |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| `app/assets/css/main.css`   | Design tokens (colours, fonts) declared once with Tailwind's `@theme`                |
+| `app/components/common/`    | Base components: `UiButton`, `UiCard`, `UiBadge`, `UiStat`, `UiNotice`, `PageHeader` |
+| `app/composables/useApi.ts` | The only code that talks to the API; unwraps the envelope, throws `ApiError`         |
+| `app/utils/format.ts`       | Number and date formatting                                                           |
+| `app/pages/`                | `/` dashboard, `/projects`, `/projects/:id`, `/graphs/:id`                           |
+
+Pages never compute graph results. They request them from the API and display them. The only
+logic shared with the backend is input validation, by importing the same Zod schemas from
+`packages/shared`, so a form and the endpoint behind it cannot disagree about what is valid.
+
+Data is fetched in the browser (`server: false`), so the page shell still renders, with an error
+notice and a retry button, when the API is unreachable.
+
+The base components are written by hand on Tailwind tokens. The `shadcn-vue` generator was tried
+and its current release fails to start on Node 22.14 (it needs a newer Node runtime), so it was
+not adopted.
 
 ## 5. Database structure
 
