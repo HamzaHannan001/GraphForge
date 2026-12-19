@@ -661,6 +661,40 @@ was produced: every task exactly once, valid worker numbers, consistent times, n
 its prerequisites finish, no overlap on a worker, correct makespan. The tests run it on every
 schedule they generate.
 
+### Measuring a schedule (`simulateSchedule`)
+
+`simulateSchedule` runs the scheduler and reports how good the result is.
+
+| Metric                           | Definition                                                           |
+| -------------------------------- | -------------------------------------------------------------------- |
+| `makespan`                       | Latest finish time                                                   |
+| `totalWork` (W)                  | Sum of all durations: the makespan on one worker                     |
+| `criticalPathLength` (C)         | Longest chain of dependent work: the makespan with unlimited workers |
+| `lowerBound`                     | `max(C, W / m)`                                                      |
+| `gapToLowerBound`                | `(makespan - lowerBound) / lowerBound`                               |
+| `speedup`                        | `W / makespan`                                                       |
+| `utilization`                    | `W / (m * makespan)`: share of worker time spent working             |
+| `totalIdleTime`                  | `m * makespan - W`                                                   |
+| `averageWaitTime`, `maxWaitTime` | Time tasks spent ready but not started                               |
+| `peakParallelism`                | Most tasks running at one moment                                     |
+
+Why the lower bound holds: the tasks on the critical path must run one after another, so no
+schedule finishes before `C`; and `m` workers can complete at most `m` units of work per unit of
+time, so no schedule finishes before `W / m`.
+
+A gap of 0 proves the schedule is optimal. A positive gap proves nothing by itself: the bound
+is not always reachable.
+
+Peak parallelism uses a sweep line over start (+1) and finish (-1) events sorted by time. A
+finish is counted before a start at the same instant, because a worker can begin its next task
+at the moment the previous one ends.
+
+`compareStrategies` runs several strategies with the same worker count and names the one with
+the smallest makespan. `workerScaling` runs one strategy for 1, 2, ..., k workers. The makespan
+can never fall below `C`, so the curve flattens; that point is the number of workers worth
+paying for. The curve is not guaranteed to fall steadily: list scheduling has known anomalies
+in which an extra worker makes the schedule slightly longer.
+
 ## Result types for visualisation
 
 `packages/shared/src/types/analysis.ts` defines the JSON shapes in which analysis results will

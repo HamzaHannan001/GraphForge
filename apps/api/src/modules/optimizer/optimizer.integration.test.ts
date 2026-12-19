@@ -1,0 +1,177 @@
+import type { FastifyInstance } from 'fastify';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildApp } from '../../app';
+import type { DatabaseConnection } from '../../db/client';
+import { createTestDatabase } from '../../db/test-database';
+
+const specGraph = {
+  nodes: [
+    { id: 'DB', duration: 5 },
+    { id: 'AUTH', duration: 8 },
+    { id: 'DASH', duration: 10 },
+    { id: 'ANALYTICS', duration: 12 },
+    { id: 'REPORT', duration: 6 },
+  ],
+  edges: [
+    { from: 'DB', to: 'AUTH' },
+    { from: 'DB', to: 'ANALYTICS' },
+    { from: 'AUTH', to: 'DASH' },
+    { from: 'ANALYTICS', to: 'REPORT' },
+  ],
+};
+
+// S1 and S2 are independent; X is short but unlocks the long task Y.
+const hiddenChain = {
+  nodes: [
+    { id: 'S1', duration: 2 },
+    { id: 'S2', duration: 2 },
+    { id: 'X', duration: 1 },
+    { id: 'Y', duration: 10 },
+  ],
+  edges: [{ from: 'X', to: 'Y' }],
+};
+
+const cyclicGraph = {
+  nodes: ['A', 'B', 'C'].map((id) => ({ id, duration: 1 })),
+  edges: [
+    { from: 'A', to: 'B' },
+    { from: 'B', to: 'C' },
+    { from: 'C', to: 'A' },
+  ],
+};
+
+const MISSING_ID = '00000000-0000-4000-8000-000000000000';
+
+let database: DatabaseConnection;
+let app: FastifyInstance;
+let specId: string;
+let chainId: string;
+let cyclicId: string;
+let emptyId: string;
+
+async function post(url: string, payload?: unknown) {
+  return app.inject({ method: 'POST', url, payload: payload as object | undefined });
+}
+
+beforeAll(async () => {
+  database = await createTestDatabase();
+  app = await buildApp({ corsOrigin: 'http://localhost:3000', db: database.db });
+  await app.ready();
+  const project = (await post('/api/projects', { name: 'Optimizer' })).json().data;
+  const create = async (graph: unknown) =>
+    (await post(`/api/projects/${project.id}/graphs`, graph)).json().data.id as string;
+  specId = await create(specGraph);
+  chainId = await create(hiddenChain);
+  cyclicId = await create(cyclicGraph);
+  emptyId = await create({ nodes: [], edges: [] });
+});
+
+afterAll(async () => {
+  await app.close();
+  await database.close();
+});
+
+describe('POST /api/graphs/:id/simulate', () => {
+  it('compares all strategies by default', async () => {
+    const response = await post(`/api/graphs/${chainId}/simulate`, { workers: 2 });
+    expect(response.statusCode).toBe(200);
+    const { data } = response.json();
+    expect(data.workers).toBe(2);
+    expect(data.scaling).toBeNull();
+    expect(
+      data.results.map((r: { strategy: string; metrics: { makespan: number } }) => [
+        r.strategy,
+        r.metrics.makespan,
+      ]),
+    ).toEqual([
+      ['sequential', 15],
+      ['fifo', 13],
+      ['critical-path-first', 11],
+      ['longest-processing-time', 13],
+    ]);
+    expect(data.best).toBe('critical-path-first');
+    expect(data.results[0].workers).toBe(1);
+  });
+
+  it('returns the timeline and metrics of a schedule', async () => {
+    const response = await post(`/api/graphs/${specId}/simulate`, {
+      workers: 2,
+      strategies: ['fifo'],
+    });
+    const result = response.json().data.results[0];
+    expect(result.tasks).toEqual([
+      { id: 'DB', worker: 0, duration: 5, readyAt: 0, start: 0, finish: 5 },
+      { id: 'AUTH', worker: 0, duration: 8, readyAt: 5, start: 5, finish: 13 },
+      { id: 'ANALYTICS', worker: 1, duration: 12, readyAt: 5, start: 5, finish: 17 },
+      { id: 'DASH', worker: 0, duration: 10, readyAt: 13, start: 13, finish: 23 },
+      { id: 'REPORT', worker: 1, duration: 6, readyAt: 17, start: 17, finish: 23 },
+    ]);
+    expect(result.metrics).toMatchObject({
+      makespan: 23,
+      totalWork: 41,
+      criticalPathLength: 23,
+      lowerBound: 23,
+      gapToLowerBound: 0,
+      totalIdleTime: 5,
+      peakParallelism: 2,
+    });
+    expect(result.workerUsage).toEqual([
+      { worker: 0, taskCount: 3, busyTime: 23, idleTime: 0, utilization: 1 },
+      { worker: 1, taskCount: 2, busyTime: 18, idleTime: 5, utilization: 18 / 23 },
+    ]);
+  });
+
+  it('adds worker scaling when asked', async () => {
+    const response = await post(`/api/graphs/${specId}/simulate`, {
+      workers: 2,
+      strategies: ['fifo', 'critical-path-first'],
+      scalingUpTo: 3,
+    });
+    expect(response.json().data.scaling).toEqual([
+      { strategy: 'fifo', makespans: [41, 23, 23] },
+      { strategy: 'critical-path-first', makespans: [41, 23, 23] },
+    ]);
+  });
+
+  it('handles an empty graph', async () => {
+    const response = await post(`/api/graphs/${emptyId}/simulate`, { workers: 4 });
+    expect(response.statusCode).toBe(200);
+    const { data } = response.json();
+    expect(data.results).toHaveLength(4);
+    expect(data.results[1].tasks).toEqual([]);
+    expect(data.results[1].metrics.makespan).toBe(0);
+  });
+
+  it('returns 409 for a cyclic graph', async () => {
+    const response = await post(`/api/graphs/${cyclicId}/simulate`, { workers: 2 });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('CYCLE_DETECTED');
+    expect(response.json().error.details).toEqual({ unprocessed: ['A', 'B', 'C'] });
+  });
+
+  it('returns 400 for an invalid request', async () => {
+    const invalid = [
+      {},
+      { workers: 0 },
+      { workers: 2.5 },
+      { workers: 65 },
+      { workers: '2' },
+      { workers: 2, strategies: [] },
+      { workers: 2, strategies: ['fastest'] },
+      { workers: 2, strategies: ['fifo', 'fifo'] },
+      { workers: 2, scalingUpTo: 0 },
+      { workers: 2, scalingUpTo: 100 },
+    ];
+    for (const body of invalid) {
+      const response = await post(`/api/graphs/${specId}/simulate`, body);
+      expect(response.statusCode, JSON.stringify(body)).toBe(400);
+      expect(response.json().error.code).toBe('VALIDATION_ERROR');
+    }
+    expect((await post(`/api/graphs/${specId}/simulate`)).statusCode).toBe(400);
+  });
+
+  it('returns 404 for an unknown graph and 400 for a malformed id', async () => {
+    expect((await post(`/api/graphs/${MISSING_ID}/simulate`, { workers: 2 })).statusCode).toBe(404);
+    expect((await post('/api/graphs/nope/simulate', { workers: 2 })).statusCode).toBe(400);
+  });
+});

@@ -1,5 +1,10 @@
 import { buildGraph, type Graph } from '@graphforge/algorithms';
-import { idParamSchema, traverseRequestSchema, type GraphVersionDetail } from '@graphforge/shared';
+import {
+  idParamSchema,
+  simulateRequestSchema,
+  traverseRequestSchema,
+  type GraphVersionDetail,
+} from '@graphforge/shared';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../../db/client';
 import { AppError } from '../../errors';
@@ -12,6 +17,7 @@ import {
   analyseTraversal,
   analyseValidation,
 } from '../analysis/analysis.service';
+import { analyseSimulation } from '../optimizer/optimizer.service';
 import { getGraphVersion } from './graphs.repository';
 
 export async function graphRoutes(app: FastifyInstance, options: { db: Database }) {
@@ -60,4 +66,11 @@ export async function graphRoutes(app: FastifyInstance, options: { db: Database 
   app.post('/api/graphs/:id/critical-path', async (request) =>
     ok(analyseCriticalPath(await loadGraph(request.params))),
   );
+
+  // Schedule the graph on a number of workers with one or more strategies.
+  app.post('/api/graphs/:id/simulate', async (request) => {
+    const body = parseInput(simulateRequestSchema, request.body);
+    const graph = await loadGraph(request.params);
+    return ok(analyseSimulation(graph, body));
+  });
 }

@@ -20,6 +20,16 @@ export { PriorityQueue } from './scheduling/priority-queue';
 export { remainingPathLengths, scheduleTasks } from './scheduling/scheduler';
 export { findScheduleViolations } from './scheduling/verify';
 export {
+  compareStrategies,
+  simulateSchedule,
+  workerScaling,
+  type ScalingPoint,
+  type SimulationMetrics,
+  type SimulationResult,
+  type StrategyComparison,
+  type WorkerUsage,
+} from './scheduling/simulation';
+export {
   SCHEDULING_STRATEGIES,
   type ScheduleOptions,
   type ScheduleResult,

@@ -268,3 +268,14 @@ O(V log V + E): one pass over tasks, one over edges, and a sort of each worker's
 Minimising makespan with precedence constraints on two or more identical workers is NP-hard in
 general. An exact search would take exponential time. The heuristics run in near-linear time and
 are provably within a factor `2 - 1/m` of optimal.
+
+### `simulateSchedule`, `compareStrategies`, `workerScaling`
+
+- `simulateSchedule`: **O(V log V + E)**. The schedule, one O(V + E) pass for the critical path
+  length, one O(V) pass for per-worker totals and waiting times, and an O(V log V) sort of the
+  2V start/finish events for peak parallelism. Space O(V).
+- `compareStrategies` with S strategies: O(S * (V log V + E)).
+- `workerScaling` up to k workers: O(k * (V log V + E)).
+
+The API limits both S (4 strategies) and k (64 workers), so a request costs at most a constant
+multiple of one schedule.

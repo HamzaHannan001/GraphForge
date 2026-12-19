@@ -260,6 +260,57 @@ that can still be executed, and `unprocessed` lists the nodes blocked by a circu
 `projectDuration` assumes unlimited workers. `409 CYCLE_DETECTED` for a cyclic graph, with
 `error.details.unprocessed` listing the blocked nodes.
 
+## Optimization
+
+### `POST /api/graphs/:id/simulate` - schedule on a number of workers
+
+| Body field    | Type     | Rules                                                                                                                  |
+| ------------- | -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `workers`     | integer  | Required, 1 to 64                                                                                                      |
+| `strategies`  | string[] | Optional. Any of `sequential`, `fifo`, `critical-path-first`, `longest-processing-time`, no repeats. Default: all four |
+| `scalingUpTo` | integer  | Optional, 1 to 64. Adds the makespan for every worker count up to it                                                   |
+
+```json
+{
+  "workers": 2,
+  "best": "critical-path-first",
+  "results": [
+    {
+      "strategy": "fifo",
+      "workers": 2,
+      "metrics": {
+        "makespan": 23,
+        "totalWork": 41,
+        "criticalPathLength": 23,
+        "lowerBound": 23,
+        "gapToLowerBound": 0,
+        "speedup": 1.7826,
+        "utilization": 0.8913,
+        "totalIdleTime": 5,
+        "averageWaitTime": 0,
+        "maxWaitTime": 0,
+        "peakParallelism": 2
+      },
+      "workerUsage": [
+        { "worker": 0, "taskCount": 3, "busyTime": 23, "idleTime": 0, "utilization": 1 }
+      ],
+      "tasks": [{ "id": "DB", "worker": 0, "duration": 5, "readyAt": 0, "start": 0, "finish": 5 }]
+    }
+  ],
+  "scaling": [{ "strategy": "fifo", "makespans": [41, 23, 23] }]
+}
+```
+
+- `tasks` is the timeline: one entry per task, in the order they were started.
+- `sequential` always uses one worker, whatever `workers` says; its result is the baseline.
+- `lowerBound` is `max(criticalPathLength, totalWork / workers)`. No schedule can finish sooner.
+  `gapToLowerBound` of 0 means the schedule is provably optimal; a positive value does not prove
+  a better schedule exists.
+- `best` is the strategy with the smallest makespan; on a tie, the first one requested.
+- `workerUsage` lists workers `0 .. min(workers, tasks) - 1`. Extra workers cannot be used.
+- `scaling` is `null` unless `scalingUpTo` was sent. `makespans[i]` is for `i + 1` workers.
+- `409 CYCLE_DETECTED` for a cyclic graph.
+
 ## Dashboard
 
 ### `GET /api/dashboard`
@@ -297,4 +348,4 @@ graph version of each project.
 
 ## Not implemented yet
 
-`POST /api/graphs/:id/simulate`, `/incremental` and `/benchmark` belong to later milestones.
+`POST /api/graphs/:id/incremental` and `/benchmark` belong to later milestones.
