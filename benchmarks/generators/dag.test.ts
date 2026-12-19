@@ -3,7 +3,11 @@ import { resolve } from 'node:path';
 import {
   bfsAll,
   buildGraph,
+  detectCycle,
   dfsAll,
+  isValidTopologicalOrder,
+  topologicalSortDfs,
+  topologicalSortKahn,
   validateGraphData,
   type GraphData,
 } from '@graphforge/algorithms';
@@ -166,6 +170,38 @@ describe('committed datasets', () => {
       expect([...bfsAll(graph).order].sort()).toEqual(all);
       expect([...dfsAll(graph).order].sort()).toEqual(all);
       expect([...dfsAll(graph).postOrder].sort()).toEqual(all);
+    },
+  );
+
+  it.each(DATASET_SPECS.map((spec) => [spec.file, spec] as const))(
+    '%s: topological sorting and cycle detection give the expected verdict',
+    (file, spec) => {
+      const graph = buildGraph(spec.generate());
+      const kahn = topologicalSortKahn(graph);
+      const depthFirst = topologicalSortDfs(graph);
+      const cycles = detectCycle(graph);
+
+      if (file === 'cyclic.json') {
+        expect(kahn.hasCycle).toBe(true);
+        expect(depthFirst.hasCycle).toBe(true);
+        expect(cycles.hasCycle).toBe(true);
+        // The reported cycle is a real closed path in the graph.
+        const path = cycles.cycle!;
+        expect(path[0]).toBe(path[path.length - 1]);
+        for (let i = 0; i + 1 < path.length; i++) {
+          expect(graph.hasEdge(path[i]!, path[i + 1]!)).toBe(true);
+        }
+        // All 12 nodes of the three planted cycles are blocked.
+        for (const index of [0, 1, 2, 33, 34, 35, 36, 66, 67, 68, 69, 70]) {
+          expect(kahn.unprocessed).toContain(nodeId(index, 100));
+        }
+      } else {
+        expect(cycles).toEqual({ hasCycle: false, cycle: null });
+        expect(kahn.hasCycle).toBe(false);
+        expect(depthFirst.hasCycle).toBe(false);
+        expect(isValidTopologicalOrder(graph, kahn.order)).toBe(true);
+        expect(isValidTopologicalOrder(graph, depthFirst.order)).toBe(true);
+      }
     },
   );
 

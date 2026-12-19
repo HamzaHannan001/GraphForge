@@ -4,18 +4,18 @@ All algorithms live in `packages/algorithms`, are written by hand in TypeScript 
 third-party graph library. This document grows with the implementation; it describes only what
 exists in the code today.
 
-| #   | Algorithm                              | Status      | Source                    |
-| --- | -------------------------------------- | ----------- | ------------------------- |
-| 1   | Graph representation (adjacency list)  | Implemented | `src/graph/graph.ts`      |
-| -   | Graph validation                       | Implemented | `src/graph/validation.ts` |
-| 2   | Breadth-first search                   | Implemented | `src/traversal/bfs.ts`    |
-| 3   | Depth-first search                     | Implemented | `src/traversal/dfs.ts`    |
-| 4   | Topological sorting (Kahn)             | Planned     | `src/sorting/`            |
-| 5   | Cycle detection (DFS)                  | Planned     | `src/cycle-detection/`    |
-| 6   | Strongly connected components (Tarjan) | Planned     | `src/scc/`                |
-| 7   | Critical path analysis                 | Planned     | `src/optimization/`       |
-| 8   | Parallel scheduling (FIFO, CPF, LPT)   | Planned     | `src/scheduling/`         |
-| 9   | Incremental rebuild                    | Planned     | `src/optimization/`       |
+| #   | Algorithm                              | Status      | Source                                |
+| --- | -------------------------------------- | ----------- | ------------------------------------- |
+| 1   | Graph representation (adjacency list)  | Implemented | `src/graph/graph.ts`                  |
+| -   | Graph validation                       | Implemented | `src/graph/validation.ts`             |
+| 2   | Breadth-first search                   | Implemented | `src/traversal/bfs.ts`                |
+| 3   | Depth-first search                     | Implemented | `src/traversal/dfs.ts`                |
+| 4   | Topological sorting (Kahn, DFS)        | Implemented | `src/sorting/`                        |
+| 5   | Cycle detection (DFS)                  | Implemented | `src/cycle-detection/detect-cycle.ts` |
+| 6   | Strongly connected components (Tarjan) | Planned     | `src/scc/`                            |
+| 7   | Critical path analysis                 | Planned     | `src/optimization/`                   |
+| 8   | Parallel scheduling (FIFO, CPF, LPT)   | Planned     | `src/scheduling/`                     |
+| 9   | Incremental rebuild                    | Planned     | `src/optimization/`                   |
 
 ## Edge convention
 
@@ -236,3 +236,139 @@ a valid execution order.
 | Time                   | O(V + E)                        | O(V + E)                                   |
 
 Both visit exactly the same set of vertices from a given start; only the order differs.
+
+## 4. Topological sorting
+
+A topological order lists every vertex so that for every edge `A -> B`, `A` comes before `B`. For
+GraphForge it is a valid execution sequence: every task appears after all of its prerequisites.
+
+A topological order exists **if and only if** the graph has no cycle. Most graphs have many valid
+orders (independent tasks can go in any relative order), so two correct algorithms may return
+different results. `isValidTopologicalOrder(graph, order)` checks an order against the definition
+and is used to verify both algorithms.
+
+### 4a. Kahn's algorithm
+
+Source: `src/sorting/kahn.ts`. This is the algorithm GraphForge uses for execution ordering.
+
+Idea: a task with no unfinished prerequisites can run now. Running it may free the tasks that
+were waiting for it.
+
+1. Compute the in-degree (number of prerequisites) of every vertex.
+2. Put every vertex with in-degree 0 into a queue.
+3. Remove a vertex from the queue and append it to the order.
+4. For each of its dependents, reduce the in-degree by one. A dependent whose in-degree reaches 0
+   has all prerequisites done, so it is queued.
+5. Repeat from step 3 until the queue is empty.
+6. If not all vertices were processed, the graph contains a cycle.
+
+Why step 6 works: the vertices on a cycle each wait for another vertex on the same cycle, so none
+of their in-degrees can ever reach 0. Anything downstream of a cycle is stuck for the same reason.
+
+Example (`DB -> AUTH -> DASH`, `DB -> ANALYTICS -> REPORT`):
+
+| Step | Queue           | Removed   | Order so far                      |
+| ---- | --------------- | --------- | --------------------------------- |
+| 0    | DB              |           |                                   |
+| 1    | AUTH, ANALYTICS | DB        | DB                                |
+| 2    | ANALYTICS, DASH | AUTH      | DB, AUTH                          |
+| 3    | DASH, REPORT    | ANALYTICS | DB, AUTH, ANALYTICS               |
+| 4    | REPORT          | DASH      | DB, AUTH, ANALYTICS, DASH         |
+| 5    |                 | REPORT    | DB, AUTH, ANALYTICS, DASH, REPORT |
+
+Result on a cyclic graph: `hasCycle` is `true`, `order` holds the tasks that could still be
+processed, and `unprocessed` lists the blocked tasks (those on a cycle or downstream of one).
+This lets the UI show exactly which part of a project cannot be built.
+
+Ties are broken by insertion order, so the result is deterministic.
+
+### 4b. DFS-based topological sort
+
+Source: `src/sorting/dfs-topological.ts`. Implemented as an independent second method so the two
+can be compared in the benchmarks.
+
+Idea: DFS finishes a vertex only after everything that depends on it has been finished. In
+finishing order every task therefore comes _after_ its dependents; reversing the list puts every
+task _before_ its dependents.
+
+The search marks a vertex IN_PROGRESS while it is on the current path. Meeting an IN_PROGRESS
+vertex again means the graph has a cycle; the function then returns `hasCycle: true` with an
+empty order.
+
+On the example it returns `DB, ANALYTICS, REPORT, AUTH, DASH`: different from Kahn's result and
+equally valid.
+
+### Kahn and DFS compared
+
+|                    | Kahn                                     | DFS-based                                |
+| ------------------ | ---------------------------------------- | ---------------------------------------- |
+| Works from         | Tasks with no prerequisites, forwards    | Finishing order, reversed                |
+| Data structure     | In-degree map + queue                    | State map + stack                        |
+| On a cyclic graph  | Returns the orderable part + blocked set | Reports the cycle, no order              |
+| Shape of the order | Breadth-like: "everything ready now"     | Depth-like: follows one chain to its end |
+| Time               | O(V + E)                                 | O(V + E)                                 |
+
+Kahn's order corresponds to how a build actually proceeds (ready tasks first), which is why the
+scheduler will build on it.
+
+## 5. Cycle detection
+
+Source: `src/cycle-detection/detect-cycle.ts`.
+
+### Purpose
+
+Decide whether the graph contains a circular dependency and, if so, return **one example cycle
+as a path** such as `A -> B -> C -> A`, so the user can see what to fix.
+
+### How it works
+
+Run a depth-first search and track which vertices are on the path currently being explored.
+Every vertex is in one of three states:
+
+| State       | Textbook colour | Meaning                                             |
+| ----------- | --------------- | --------------------------------------------------- |
+| unvisited   | white           | Not reached yet                                     |
+| IN_PROGRESS | grey            | On the current path: discovered but not finished    |
+| DONE        | black           | Finished: everything reachable from it was explored |
+
+When the search follows an edge `u -> v`:
+
+- `v` unvisited: explore `v`.
+- `v` IN_PROGRESS: `v` is an ancestor of `u` on the current path, so the path `v -> ... -> u`
+  plus the edge `u -> v` is a cycle. Stop and report it.
+- `v` DONE: `v` was fully explored without finding a way back to the current path, so this edge
+  cannot close a cycle. Skip it.
+
+### Why three states and not two
+
+With only visited / not visited, a diamond would be reported as a cycle:
+
+```
+A -> B -> D
+A -> C -> D
+```
+
+`D` is reached twice, but nothing leads back from `D` to `A`. The DONE state separates "I have
+seen this vertex before" from "this vertex is on my current path"; only the second means a cycle.
+
+### Reporting the path
+
+The DFS uses an explicit stack, and that stack is exactly the current path. When the edge
+`u -> v` reaches an IN_PROGRESS vertex `v`, the cycle is the portion of the stack from `v` to the
+top, followed by `v` again. Vertices that merely lead into the cycle are below `v` on the stack
+and are not included:
+
+```
+S -> A -> B -> C -> B        reported cycle: B -> C -> B   (S and A are not part of it)
+```
+
+A self-loop `A -> A` is reported as `['A', 'A']`.
+
+The search is started from every unvisited vertex, so a cycle anywhere in the graph is found, not
+only one reachable from the first vertex.
+
+### One cycle, not all cycles
+
+The function returns a single example. A graph can contain exponentially many distinct cycles,
+so listing them all is not practical. The complete picture of which vertices are involved in
+circular dependencies comes from strongly connected components (section 6).

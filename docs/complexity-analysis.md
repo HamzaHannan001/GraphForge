@@ -112,3 +112,61 @@ is therefore O(V + E) in the worst case and O(depth * average degree) in practic
 
 A recursive DFS has the same asymptotic cost but its depth is limited by the call stack. The
 iterative version has no such limit; the test suite runs it on a single chain of 25,000 vertices.
+
+## 4. Topological sorting
+
+### Kahn's algorithm
+
+`topologicalSortKahn`: **O(V + E) time, O(V) auxiliary space.**
+
+- Computing in-degrees: O(V) to initialise, then every edge is read once: O(E).
+- Finding the initial zero in-degree vertices: O(V).
+- Main loop: each vertex is enqueued at most once (only when its in-degree reaches 0) and
+  dequeued at most once: O(V). When a vertex is dequeued, each of its outgoing edges causes one
+  decrement: O(E) in total.
+- Building `unprocessed` on a cyclic graph: one O(V) filter.
+- Auxiliary space: the in-degree map (V entries) and the queue (at most V entries).
+
+Best, average and worst case are all Theta(V + E): the in-degree computation always reads every
+edge, even when the graph turns out to be cyclic.
+
+### DFS-based
+
+`topologicalSortDfs`: **O(V + E) time.**
+
+- Each vertex is discovered once and each edge examined once: O(V + E).
+- Reversing the finishing order: O(V).
+- Auxiliary space: O(V) for the state map and the result. The explicit stack is bounded by
+  O(V + E) in the worst case, as for DFS (section 3).
+
+| Case  | Time     | When                                                                   |
+| ----- | -------- | ---------------------------------------------------------------------- |
+| Best  | O(1)     | Cyclic graph where the first explored edge closes a cycle (early exit) |
+| Worst | O(V + E) | Any acyclic graph: everything must be explored                         |
+
+### Comparison
+
+Both are linear. Kahn makes two passes over the edges (in-degrees, then relaxation); the DFS
+version makes one pass plus a reversal. Which is faster in practice depends on constant factors
+and will be measured in benchmark Experiment B rather than asserted here.
+
+`isValidTopologicalOrder`: O(V + E) time, O(V) space (a position map, then one check per edge).
+
+## 5. Cycle detection
+
+`detectCycle`: **O(V + E) time.**
+
+- Each vertex changes state at most twice (unvisited -> IN_PROGRESS -> DONE) and is pushed onto
+  the stack once: O(V).
+- Each edge is examined at most once: O(E).
+- Extracting the cycle path scans the stack once, O(V), and happens at most once per call.
+- Auxiliary space: O(V) for the state map; the explicit stack is bounded by O(V + E) in the
+  worst case, as for DFS. The returned cycle has at most V + 1 entries.
+
+| Case  | Time     | When                                                          |
+| ----- | -------- | ------------------------------------------------------------- |
+| Best  | O(1)     | The first edge examined is a self-loop or closes a cycle      |
+| Worst | O(V + E) | Acyclic graph, or the only cycle is in the last part explored |
+
+An acyclic graph is always the worst case: proving that no cycle exists requires looking at
+every edge.
