@@ -14,6 +14,8 @@ const props = withDefaults(
     tone?: 'accent' | 'bad' | 'info';
     selectedNode?: string | null;
     selectedEdge?: GraphEdgeInput | null;
+    /** The node an animation is currently at; drawn with a halo. */
+    focusNode?: string | null;
     /**
      * Layered suits acyclic graphs (prerequisites above dependants). A cycle has
      * no top, so the caller asks for a circle when the API reports one.
@@ -31,6 +33,7 @@ const props = withDefaults(
     tone: 'accent',
     selectedNode: null,
     selectedEdge: null,
+    focusNode: null,
     arrangement: 'layered',
     levels: null,
   },
@@ -217,7 +220,7 @@ function applyClasses() {
   if (cy === null) return;
   const instance = cy;
   instance.batch(() => {
-    instance.elements().removeClass('dim hl hl-accent hl-bad hl-info sel');
+    instance.elements().removeClass('dim hl hl-accent hl-bad hl-info sel cur');
     if (props.highlight !== null) {
       const toneClass = `hl hl-${props.tone}`;
       instance.elements().addClass('dim');
@@ -233,6 +236,9 @@ function applyClasses() {
     }
     if (props.selectedEdge !== null) {
       instance.getElementById(edgeKey(props.selectedEdge)).addClass('sel');
+    }
+    if (props.focusNode !== null) {
+      instance.getElementById(nodeKey(props.focusNode)).removeClass('dim').addClass('cur');
     }
   });
 }
@@ -279,6 +285,16 @@ onMounted(async () => {
           },
         },
         { selector: '.dim', style: { opacity: 0.3 } },
+        {
+          selector: 'node.cur',
+          style: {
+            'border-width': 4,
+            'border-color': COLOR.info,
+            'underlay-color': COLOR.info,
+            'underlay-opacity': 0.35,
+            'underlay-padding': 8,
+          },
+        },
         { selector: 'node.hl', style: { 'border-width': 2 } },
         { selector: 'edge.hl', style: { width: 3 } },
         { selector: 'node.hl-accent', style: { 'border-color': COLOR.accent } },
@@ -341,7 +357,7 @@ watch(
   () => syncElements(false),
 );
 watch(
-  () => [props.highlight, props.tone, props.selectedNode, props.selectedEdge],
+  () => [props.highlight, props.tone, props.selectedNode, props.selectedEdge, props.focusNode],
   () => applyClasses(),
 );
 </script>

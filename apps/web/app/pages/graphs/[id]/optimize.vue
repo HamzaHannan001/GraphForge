@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   MAX_WORKERS,
+  type CriticalPathAnalysis,
   type GraphStatistics,
   type GraphValidationAnalysis,
   type GraphVersionDetail,
@@ -94,12 +95,41 @@ async function loadScaling() {
   }
 }
 
+// Zero-slack tasks, marked on the timeline. They do not depend on the worker count.
+const criticalTasks = ref<string[]>([]);
+
+async function loadCriticalTasks() {
+  const id = graphId.value;
+  criticalTasks.value = [];
+  try {
+    const result = await api.post<CriticalPathAnalysis>(`/api/graphs/${id}/critical-path`);
+    if (id === graphId.value) criticalTasks.value = result.criticalTasks;
+  } catch {
+    // Only decoration: the timeline is still correct without the marks.
+  }
+}
+
+// Task search on the timeline.
+const taskQuery = ref('');
+const SEARCH_LIST_LIMIT = 8;
+const taskMatches = computed(() => {
+  const needle = taskQuery.value.trim().toLowerCase();
+  const tasks = selectedResult.value?.tasks ?? [];
+  if (needle === '') return [];
+  return tasks.filter((task) => task.id.toLowerCase().includes(needle));
+});
+const criticalOnTimeline = computed(() => {
+  const set = new Set(criticalTasks.value);
+  return (selectedResult.value?.tasks ?? []).filter((task) => set.has(task.id)).length;
+});
+
 watch(
   canSchedule,
   (ready) => {
     if (!ready) return;
     void simulate();
     void loadScaling();
+    void loadCriticalTasks();
   },
   { immediate: true },
 );
@@ -426,9 +456,49 @@ const inputClass =
                     :worker-count="selectedResult.workerUsage.length"
                     :makespan="selectedResult.metrics.makespan"
                     :color="STRATEGY_META[selectedResult.strategy].color"
+                    :critical="criticalTasks"
+                    :query="taskQuery"
                     :label="`Timeline of the ${STRATEGY_META[selectedResult.strategy].label} schedule`"
                   />
                 </ClientOnly>
+                <div
+                  class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-muted"
+                >
+                  <span v-if="criticalOnTimeline > 0" class="inline-flex items-center gap-2">
+                    <span class="inline-block h-[3px] w-5 rounded bg-ink" aria-hidden="true" />
+                    Underlined, outlined bars: {{ formatCount(criticalOnTimeline) }} critical
+                    task(s), no slack. Delaying any of them delays the build.
+                  </span>
+                  <label class="ml-auto inline-flex items-center gap-2">
+                    <span>Find task</span>
+                    <input
+                      v-model="taskQuery"
+                      type="search"
+                      placeholder="Task id"
+                      class="h-8 w-44 rounded-md border border-line-strong bg-canvas px-2.5 font-mono text-xs placeholder:font-sans placeholder:text-ink-faint"
+                    />
+                  </label>
+                </div>
+                <p v-if="taskQuery.trim() !== ''" class="mt-2 text-xs text-ink-muted" role="status">
+                  <template v-if="taskMatches.length === 0"
+                    >No task matches “{{ taskQuery.trim() }}”.</template
+                  >
+                  <template v-else>
+                    {{ formatCount(taskMatches.length) }} match(es):
+                    <span
+                      v-for="task in taskMatches.slice(0, SEARCH_LIST_LIMIT)"
+                      :key="task.id"
+                      class="tabular mr-3 inline-block"
+                    >
+                      <code class="font-mono text-ink">{{ task.id }}</code> on W{{
+                        task.worker + 1
+                      }}, {{ formatDecimal(task.start) }}–{{ formatDecimal(task.finish) }}
+                    </span>
+                    <span v-if="taskMatches.length > SEARCH_LIST_LIMIT">
+                      and {{ formatCount(taskMatches.length - SEARCH_LIST_LIMIT) }} more
+                    </span>
+                  </template>
+                </p>
                 <ul class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-ink-muted">
                   <li
                     v-for="usage in selectedResult.workerUsage"

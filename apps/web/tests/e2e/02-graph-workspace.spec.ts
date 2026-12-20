@@ -63,6 +63,39 @@ test.describe('graph of the specification example', () => {
     await expect.poll(() => canvas(page, `cy.$('.hl').length`)).toBe(0);
   });
 
+  test('a traversal can be replayed step by step', async ({ page }) => {
+    await canvas(page, `(cy.getElementById('n:DB').emit('tap'), true)`);
+    await page.getByRole('button', { name: 'BFS', exact: true }).click();
+    const status = page.getByTestId('traversal-step');
+    await expect(status).toContainText('Step 5 of 5');
+    expect(await canvas(page, highlighted('info'))).toHaveLength(5);
+
+    await test.step('restart shows only the start node, with the halo on it', async () => {
+      await page.getByRole('button', { name: 'Restart' }).click();
+      await expect(status).toContainText('Step 1 of 5: visiting DB');
+      expect(await canvas(page, highlighted('info'))).toEqual(['DB']);
+      expect(await canvas(page, `cy.$('node.cur').map((n) => n.data('key'))`)).toEqual(['DB']);
+    });
+
+    await test.step('next and previous move one node at a time, in BFS order', async () => {
+      await page.getByRole('button', { name: 'Next step' }).click();
+      await expect(status).toContainText('Step 2 of 5: visiting AUTH from DB (level 1)');
+      expect(await canvas(page, highlighted('info'))).toEqual(['AUTH', 'DB']);
+      expect(await canvas(page, `cy.$('edge.hl-info').length`)).toBe(1);
+      await page.getByRole('button', { name: 'Previous step' }).click();
+      await expect(status).toContainText('Step 1 of 5');
+    });
+
+    await test.step('play runs to the end and then stops', async () => {
+      await page.getByRole('combobox').selectOption({ label: 'Fast' });
+      await page.getByRole('button', { name: 'Play', exact: true }).click();
+      await expect(status).toContainText('Step 5 of 5', { timeout: 5_000 });
+      await expect(page.getByRole('button', { name: 'Play from start' })).toBeVisible();
+      expect(await canvas(page, highlighted('info'))).toHaveLength(5);
+      expect(await canvas(page, `cy.$('node.cur').length`)).toBe(0);
+    });
+  });
+
   test('editing creates version 2 and leaves version 1 untouched', async ({ page }) => {
     await page.getByRole('tab', { name: /edit/i }).click();
     await page.getByLabel('New node id').fill('DEPLOY');

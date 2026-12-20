@@ -18,7 +18,15 @@ const props = defineProps<{
   makespan: number;
   color: string;
   label: string;
+  /** Ids of tasks with zero slack; they are outlined and underlined. */
+  critical?: readonly string[];
+  /** Search text: matching tasks are emphasised, the others faded. Empty = no search. */
+  query?: string;
 }>();
+
+const criticalSet = computed(() => new Set(props.critical ?? []));
+const needle = computed(() => (props.query ?? '').trim().toLowerCase());
+const matches = (id: string) => needle.value === '' || id.toLowerCase().includes(needle.value);
 
 const ROW = 34;
 const rows = computed(() => Math.max(1, props.workerCount));
@@ -46,6 +54,7 @@ const option = computed<EChartsCoreOption>(() => {
         const waited = start - readyAt;
         return [
           `<strong>${escapeHtml(id)}</strong>`,
+          ...(criticalSet.value.has(String(id)) ? ['Critical task (no slack)'] : []),
           `Worker ${worker + 1}`,
           `${formatDecimal(start)} to ${formatDecimal(finish)} (duration ${formatDecimal(duration)})`,
           waited > 0
@@ -119,21 +128,41 @@ const option = computed<EChartsCoreOption>(() => {
           // which turned the id "007" into 7 and "build" into NaN.
           const id = props.tasks[params.dataIndex]?.id ?? '';
           const fits = width >= id.length * 6.6 + 10;
+          const isCritical = criticalSet.value.has(id);
+          const searching = needle.value !== '';
+          const isMatch = matches(id);
+          const opacity = searching && !isMatch ? 0.18 : 1;
+          const top = from[1]! - barHeight / 2;
           return {
             type: 'group',
             children: [
               {
                 type: 'rect',
-                shape: {
-                  x: from[0]!,
-                  y: from[1]! - barHeight / 2,
-                  width,
-                  height: barHeight,
-                  r: Math.min(3, width / 2),
+                shape: { x: from[0]!, y: top, width, height: barHeight, r: Math.min(3, width / 2) },
+                style: {
+                  fill: color,
+                  opacity,
+                  stroke:
+                    searching && isMatch
+                      ? CHART_INK.textStrong
+                      : isCritical
+                        ? CHART_INK.critical
+                        : undefined,
+                  lineWidth: searching && isMatch ? 2.5 : isCritical ? 1.5 : 0,
                 },
-                style: { fill: color },
                 emphasis: { style: { fill: color, stroke: CHART_INK.textStrong, lineWidth: 1.5 } },
               },
+              // Critical tasks also carry a stripe under the bar, readable without colour.
+              ...(isCritical
+                ? [
+                    {
+                      type: 'rect' as const,
+                      silent: true,
+                      shape: { x: from[0]!, y: top + barHeight + 2, width, height: 3 },
+                      style: { fill: CHART_INK.critical, opacity },
+                    },
+                  ]
+                : []),
               ...(fits
                 ? [
                     {
@@ -144,6 +173,7 @@ const option = computed<EChartsCoreOption>(() => {
                         y: from[1]!,
                         text: id,
                         fill: CHART_INK.onFill,
+                        opacity,
                         fontSize: 11,
                         fontFamily: 'ui-monospace, Consolas, monospace',
                         verticalAlign: 'middle' as const,

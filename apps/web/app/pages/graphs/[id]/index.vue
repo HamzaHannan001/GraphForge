@@ -137,10 +137,89 @@ const runCritical = () =>
     data: await api.post<CriticalPathAnalysis>(`${base.value}/critical-path`),
   }));
 
+// --- Traversal playback -------------------------------------------------------
+// Replays the visiting order the API returned (each node carries its `step`).
+// `shown` = how many nodes are visited so far; the full result shows them all.
+
+const shown = ref(0);
+const playing = ref(false);
+const SPEEDS = [
+  { label: 'Slow', ms: 1200 },
+  { label: 'Normal', ms: 600 },
+  { label: 'Fast', ms: 200 },
+];
+const speed = ref(600);
+let timer: ReturnType<typeof setInterval> | undefined;
+
+const traversal = computed(() => (result.value?.kind === 'traversal' ? result.value.data : null));
+const totalSteps = computed(() => traversal.value?.order.length ?? 0);
+const animating = computed(() => traversal.value !== null && shown.value < totalSteps.value);
+
+function stopPlayback() {
+  playing.value = false;
+  clearInterval(timer);
+  timer = undefined;
+}
+
+function startTimer() {
+  clearInterval(timer);
+  timer = setInterval(() => {
+    if (shown.value >= totalSteps.value) {
+      stopPlayback();
+      return;
+    }
+    shown.value += 1;
+  }, speed.value);
+}
+
+function play() {
+  if (traversal.value === null) return;
+  if (shown.value >= totalSteps.value) shown.value = 1;
+  playing.value = true;
+  startTimer();
+}
+
+function stepBy(delta: number) {
+  stopPlayback();
+  shown.value = Math.min(totalSteps.value, Math.max(1, shown.value + delta));
+}
+
+function restart() {
+  stopPlayback();
+  shown.value = 1;
+}
+
+watch(speed, () => {
+  if (playing.value) startTimer();
+});
+
+// A new traversal arrives complete; the user replays it step by step.
+watch(traversal, (next) => {
+  stopPlayback();
+  shown.value = next?.order.length ?? 0;
+});
+onBeforeUnmount(stopPlayback);
+
+/** The node the playback is at, and the node it was reached from. */
+const currentVisit = computed(() => {
+  const data = traversal.value;
+  if (data === null || shown.value === 0) return null;
+  return data.nodes.find((node) => node.step === shown.value - 1) ?? null;
+});
+
 /** What the canvas should emphasise, taken from the API result as-is. */
 const highlight = computed<GraphHighlight | null>(() => {
   const current = result.value;
   if (current === null || draft.dirty.value) return null;
+  if (current.kind === 'traversal' && shown.value < current.data.order.length) {
+    const visited = new Set(current.data.order.slice(0, shown.value));
+    return {
+      nodes: [...visited],
+      edges: current.data.highlight.edges.filter(
+        (edge) => visited.has(edge.from) && visited.has(edge.to),
+      ),
+    };
+  }
   if (current.kind === 'topological') {
     return current.data.hasCycle ? { nodes: current.data.unprocessed, edges: [] } : null;
   }
@@ -355,6 +434,7 @@ const inputClass =
               :tone="tone"
               :selected-node="selectedNode"
               :selected-edge="selectedEdge"
+              :focus-node="animating && !draft.dirty.value ? (currentVisit?.id ?? null) : null"
               :arrangement="data.statistics.isAcyclic ? 'layered' : 'circle'"
               :levels="draft.dirty.value ? null : data.levels"
               @select-node="selectedNode = $event"
@@ -464,9 +544,68 @@ const inputClass =
                   {{ formatCount(result.data.order.length) }} of
                   {{ formatCount(data.statistics.nodeCount) }} nodes.
                 </p>
+                <div class="rounded-md border border-line bg-canvas p-3">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <UiButton
+                      size="sm"
+                      variant="ghost"
+                      aria-label="Previous step"
+                      :disabled="shown <= 1"
+                      @click="stepBy(-1)"
+                    >
+                      ◀
+                    </UiButton>
+                    <UiButton v-if="!playing" size="sm" variant="primary" @click="play">
+                      {{ shown >= totalSteps ? 'Play from start' : 'Play' }}
+                    </UiButton>
+                    <UiButton v-else size="sm" @click="stopPlayback">Pause</UiButton>
+                    <UiButton
+                      size="sm"
+                      variant="ghost"
+                      aria-label="Next step"
+                      :disabled="shown >= totalSteps"
+                      @click="stepBy(1)"
+                    >
+                      ▶
+                    </UiButton>
+                    <UiButton size="sm" variant="ghost" @click="restart">Restart</UiButton>
+                    <label class="ml-auto text-xs text-ink-muted">
+                      <span class="sr-only">Speed</span>
+                      <select
+                        v-model.number="speed"
+                        class="h-8 rounded-md border border-line-strong bg-raised px-2 text-xs"
+                      >
+                        <option v-for="option in SPEEDS" :key="option.ms" :value="option.ms">
+                          {{ option.label }}
+                        </option>
+                      </select>
+                    </label>
+                  </div>
+                  <p
+                    class="tabular mt-2 text-xs text-ink-muted"
+                    role="status"
+                    data-test="traversal-step"
+                  >
+                    Step {{ formatCount(shown) }} of {{ formatCount(totalSteps)
+                    }}<template v-if="currentVisit"
+                      >: visiting
+                      <code class="font-mono text-info">{{ currentVisit.id }}</code>
+                      <template v-if="currentVisit.parent !== null">
+                        from <code class="font-mono">{{ currentVisit.parent }}</code></template
+                      ><template v-if="currentVisit.level !== null">
+                        (level {{ currentVisit.level }})</template
+                      ></template
+                    >
+                  </p>
+                </div>
                 <p class="text-xs text-ink-muted">Visiting order</p>
                 <p class="font-mono text-xs leading-5 break-words">
-                  {{ shorten(result.data.order).join(' → ') }}
+                  <template v-for="(id, index) in shorten(result.data.order)" :key="id"
+                    ><span v-if="index > 0" class="text-ink-faint"> → </span
+                    ><span :class="index < shown ? 'text-ink' : 'text-ink-faint'">{{
+                      id
+                    }}</span></template
+                  >
                   <span v-if="result.data.order.length > LIST_LIMIT" class="text-ink-faint">
                     … +{{ result.data.order.length - LIST_LIMIT }} more
                   </span>

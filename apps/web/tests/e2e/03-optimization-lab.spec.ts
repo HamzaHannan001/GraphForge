@@ -51,6 +51,26 @@ test('strategies are compared for the chosen number of workers', async ({ page }
   });
 });
 
+test('the timeline marks critical tasks and finds a task by name', async ({ page }) => {
+  const { graphId } = await seedGraph('Lab timeline', SPEC_GRAPH);
+  await page.goto(`/graphs/${graphId}/optimize`);
+  await expect(page.getByText('Makespan by scheduling strategy')).toBeVisible();
+
+  // Both chains of the specification example take 23 (DB-AUTH-DASH and
+  // DB-ANALYTICS-REPORT), so all five tasks have zero slack.
+  await expect(page.getByText('5 critical task(s), no slack')).toBeVisible();
+
+  const search = page.getByRole('searchbox');
+  await search.fill('a');
+  await expect(page.getByText('3 match(es):')).toBeVisible();
+  await search.fill('ANALY');
+  await expect(page.getByText('1 match(es):')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'ANALYTICS on W' })).toBeVisible();
+  await search.fill('nothing-like-this');
+  await expect(page.getByText('No task matches “nothing-like-this”.')).toBeVisible();
+  await expect.poll(() => paintedPixels(page, 'Timeline of the')).toBeGreaterThan(1000);
+});
+
 test('incremental rebuild: only what depends on the change runs again', async ({ page }) => {
   const { graphId } = await seedGraph('Incremental', SPEC_GRAPH);
   await page.goto(`/graphs/${graphId}/optimize`);

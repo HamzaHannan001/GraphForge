@@ -44,6 +44,8 @@ export const CHART_INK = {
   surface: '#11141a',
   raised: '#171b22',
   onFill: '#0a0c0f',
+  /** Marks critical (zero-slack) tasks; mirrors --color-ink. */
+  critical: '#e7e9ee',
 };
 
 /** Escapes text before it is placed in chart tooltip HTML. Node ids are user input. */
