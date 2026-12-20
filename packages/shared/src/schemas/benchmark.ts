@@ -29,8 +29,8 @@ export const benchmarkCsvQuerySchema = z.object({
 });
 
 /**
- * Benchmarking a stored graph runs inside the API process and blocks it, so
- * the work one request may ask for is limited: runs (warm-up + timed)
+ * Benchmarking a stored graph occupies one of the API's analysis worker
+ * threads for its whole duration, so the work one request may ask for is limited: runs (warm-up + timed)
  * multiplied by graph size (nodes + edges) may not exceed this number.
  * On the development machine that is a few seconds of work.
  */

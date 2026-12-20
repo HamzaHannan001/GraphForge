@@ -80,7 +80,7 @@ export function benchmarkGraph(data: GraphData, request: GraphBenchmarkRequest):
     );
   }
 
-  // The measurement blocks this single-threaded server, so its size is limited.
+  // The measurement occupies one of the few analysis workers, so its size is limited.
   const requested = request.warmup + request.runs;
   const allowed = maxTotalBenchmarkRuns(data.nodes.length, data.edges.length);
   if (requested > allowed) {

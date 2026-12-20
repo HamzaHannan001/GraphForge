@@ -1,8 +1,10 @@
+import { sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../app';
 import type { DatabaseConnection } from '../db/client';
 import { createTestDatabase } from '../db/test-database';
+import { createGraphVersion } from './graphs/graphs.repository';
 
 // Integration tests: real Fastify app + real SQL against an in-process PostgreSQL.
 
@@ -209,6 +211,42 @@ describe('renaming and deleting projects', () => {
     expect(kept.json().data.graph).toEqual(specGraph);
     const again = await app.inject({ method: 'DELETE', url: `/api/projects/${projectId}` });
     expect(again.statusCode).toBe(404);
+  });
+
+  it('leaves no node, edge or version rows behind (they have no foreign keys)', async () => {
+    const projectId = await createProject('Orphan check');
+    await createGraph(projectId, specGraph);
+    await createGraph(projectId, cyclicGraph);
+    const counts = async () => {
+      const result = await database.db.execute(sql`
+        select
+          (select count(*) from graph_versions where project_id = ${projectId})::int as versions,
+          (select count(*) from graph_nodes n where not exists
+             (select 1 from graph_versions v where v.id = n.graph_version_id))::int as orphan_nodes,
+          (select count(*) from graph_edges e where not exists
+             (select 1 from graph_versions v where v.id = e.graph_version_id))::int as orphan_edges
+      `);
+      return (result as unknown as { rows: Record<string, number>[] }).rows[0];
+    };
+    expect(await counts()).toEqual({ versions: 2, orphan_nodes: 0, orphan_edges: 0 });
+    await app.inject({ method: 'DELETE', url: `/api/projects/${projectId}` });
+    expect(await counts()).toEqual({ versions: 0, orphan_nodes: 0, orphan_edges: 0 });
+  });
+
+  it('an edge to an unknown node is refused by the store itself and nothing is kept', async () => {
+    // The route validates first; this calls the repository directly to prove
+    // the second line of defence (NOT NULL on the resolved node ids).
+    const projectId = await createProject('Store guard');
+    const broken = { nodes: [{ id: 'A', duration: 1 }], edges: [{ from: 'A', to: 'GHOST' }] };
+    const nodeCount = async () => {
+      const result = await database.db.execute(sql`select count(*)::int as n from graph_nodes`);
+      return (result as unknown as { rows: { n: number }[] }).rows[0]!.n;
+    };
+    const before = await nodeCount();
+    await expect(createGraphVersion(database.db, projectId, broken)).rejects.toThrow();
+    expect(await nodeCount()).toBe(before);
+    const project = await app.inject({ method: 'GET', url: `/api/projects/${projectId}` });
+    expect(project.json().data.versionCount).toBe(0);
   });
 
   it('allows PATCH and DELETE from the web origin (CORS preflight)', async () => {
@@ -505,12 +543,13 @@ describe('analysis endpoints', () => {
 
 describe('database integrity', () => {
   it('deleting a project removes its versions, nodes and edges', async () => {
-    const { projects, graphVersions, graphNodes, graphEdges } = await import('../db/schema');
+    const { graphVersions, graphNodes, graphEdges } = await import('../db/schema');
+    const { deleteProject } = await import('./projects/projects.repository');
     const { eq, count } = await import('drizzle-orm');
     const projectId = await createProject('To delete');
     const versionId = await createGraph(projectId, specGraph);
 
-    await database.db.delete(projects).where(eq(projects.id, projectId));
+    expect(await deleteProject(database.db, projectId)).toBe(true);
 
     const [versions] = await database.db
       .select({ value: count() })

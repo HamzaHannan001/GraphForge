@@ -1,6 +1,7 @@
 import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiFailure } from '@graphforge/shared';
+import { inlineRunner, type AnalysisRunner } from './analysis/runner';
 import type { Database } from './db/client';
 import { toErrorResponse } from './errors';
 import { benchmarkRoutes } from './modules/benchmarks/benchmarks.routes';
@@ -20,6 +21,11 @@ export interface BuildAppOptions {
   db?: Database;
   /** Benchmark report to serve. Defaults to the file `pnpm benchmark` writes. */
   benchmarkResultsPath?: string;
+  /**
+   * Where graph analyses run. Servers pass a `WorkerPool` so long analyses do
+   * not block other requests; defaults to the calling thread (tests).
+   */
+  analysis?: AnalysisRunner;
   /** Enable request logging (off in tests to keep output readable). */
   logger?: boolean;
 }
@@ -68,7 +74,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
   if (options.db !== undefined) {
     await app.register(projectRoutes, { db: options.db });
-    await app.register(graphRoutes, { db: options.db });
+    await app.register(graphRoutes, { db: options.db, analysis: options.analysis ?? inlineRunner });
     await app.register(dashboardRoutes, { db: options.db });
   }
 

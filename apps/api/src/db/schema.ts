@@ -1,6 +1,5 @@
 import {
   doublePrecision,
-  index,
   integer,
   jsonb,
   pgTable,
@@ -17,8 +16,19 @@ import {
  * its nodes and edges are written once, in one transaction, and never updated.
  * Editing a graph means creating the next version.
  *
- * Deleting a project cascades to its versions, and deleting a version cascades
- * to its nodes and edges.
+ * Deleting a project cascades to its versions (foreign key). Nodes and edges
+ * are removed explicitly by `deleteProject`, in the same transaction.
+ *
+ * `graph_nodes` and `graph_edges` deliberately have no foreign keys. A
+ * version's nodes and edges are written once, in the transaction that creates
+ * the version, and only ever deleted together with it. PostgreSQL checks a
+ * foreign key with one trigger call per row: for a 25,000-node graph with
+ * 75,000 edges that is 175,000 to 250,000 checks and made the import take
+ * 20 s instead of about 4 s; the node-to-edge cascade also made deleting a
+ * project scan the edge table once per node (7.6 s). Integrity comes from the
+ * import instead: the version id is the row it has just inserted, and both
+ * ends of an edge are ids of nodes it has just inserted (an end that does not
+ * resolve is null, which NOT NULL rejects, rolling the version back).
  */
 
 // Authentication is out of scope for the MVP; the table exists so ownership
@@ -57,9 +67,7 @@ export const graphNodes = pgTable(
   'graph_nodes',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    graphVersionId: uuid('graph_version_id')
-      .notNull()
-      .references(() => graphVersions.id, { onDelete: 'cascade' }),
+    graphVersionId: uuid('graph_version_id').notNull(),
     /** The user-facing node identifier, e.g. "AUTH". Unique within a graph version. */
     name: text('name').notNull(),
     duration: doublePrecision('duration').notNull(),
@@ -74,15 +82,11 @@ export const graphEdges = pgTable(
   'graph_edges',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    graphVersionId: uuid('graph_version_id')
-      .notNull()
-      .references(() => graphVersions.id, { onDelete: 'cascade' }),
-    sourceId: uuid('source_id')
-      .notNull()
-      .references(() => graphNodes.id, { onDelete: 'cascade' }),
-    targetId: uuid('target_id')
-      .notNull()
-      .references(() => graphNodes.id, { onDelete: 'cascade' }),
+    graphVersionId: uuid('graph_version_id').notNull(),
+    /** `graph_nodes.id` of the prerequisite (same version). */
+    sourceId: uuid('source_id').notNull(),
+    /** `graph_nodes.id` of the dependant (same version). */
+    targetId: uuid('target_id').notNull(),
     /** Preserves the order edges had in the imported document. */
     position: integer('position').notNull(),
   },
@@ -92,9 +96,5 @@ export const graphEdges = pgTable(
       table.sourceId,
       table.targetId,
     ),
-    index('graph_edges_target_idx').on(table.targetId),
-    // Deleting a node cascades to the edges leaving it; without this index each
-    // deleted node scans the whole edge table (slow project deletion).
-    index('graph_edges_source_idx').on(table.sourceId),
   ],
 );

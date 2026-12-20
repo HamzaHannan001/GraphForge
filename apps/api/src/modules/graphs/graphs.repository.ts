@@ -74,9 +74,13 @@ export async function createGraphVersion(
       nodeIdByName.set(row.name, row.id);
     }
 
+    // Both ends come from the nodes just inserted into this version. An end
+    // that does not resolve becomes null, which `source_id` / `target_id`
+    // (NOT NULL) reject, rolling the whole version back. This replaces a
+    // per-row foreign-key check (see schema.ts).
     const edgeRows = graph.edges.map((edge, position) => ({
-      source: nodeIdByName.get(edge.from)!,
-      target: nodeIdByName.get(edge.to)!,
+      source: nodeIdByName.get(edge.from) ?? null,
+      target: nodeIdByName.get(edge.to) ?? null,
       position,
     }));
     await tx.execute(sql`

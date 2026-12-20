@@ -1,7 +1,7 @@
 import type { GraphVersionSummary, ProjectDetail, ProjectSummary } from '@graphforge/shared';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import type { Database } from '../../db/client';
-import { projects } from '../../db/schema';
+import { graphEdges, graphNodes, graphVersions, projects } from '../../db/schema';
 import { summariseVersions } from '../graphs/graphs.repository';
 
 type ProjectRow = typeof projects.$inferSelect;
@@ -69,10 +69,24 @@ export async function updateProject(
 }
 
 /**
- * Deletes a project with all of its graph versions, nodes and edges (the
- * foreign keys cascade). Returns `false` if the project did not exist.
+ * Deletes a project with all of its graph versions, nodes and edges, in one
+ * transaction. Nodes and edges have no foreign keys (see schema.ts), so they
+ * are deleted here explicitly; the versions then go with the project.
+ * Returns `false` if the project did not exist.
  */
 export async function deleteProject(db: Database, id: string): Promise<boolean> {
-  const rows = await db.delete(projects).where(eq(projects.id, id)).returning({ id: projects.id });
-  return rows.length > 0;
+  return db.transaction(async (tx) => {
+    const versionIds = tx
+      .select({ id: graphVersions.id })
+      .from(graphVersions)
+      .where(eq(graphVersions.projectId, id));
+    await tx.delete(graphEdges).where(inArray(graphEdges.graphVersionId, versionIds));
+    await tx.delete(graphNodes).where(inArray(graphNodes.graphVersionId, versionIds));
+    // Cascades to the (now empty) versions.
+    const rows = await tx
+      .delete(projects)
+      .where(eq(projects.id, id))
+      .returning({ id: projects.id });
+    return rows.length > 0;
+  });
 }
