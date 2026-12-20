@@ -5,17 +5,17 @@ were produced by running the commands shown; none are estimates.
 
 ## Layers
 
-| Layer             | Tool            | Where                                  | Tests | What it proves                                                           |
-| ----------------- | --------------- | -------------------------------------- | ----: | ------------------------------------------------------------------------ |
-| Algorithms        | Vitest          | `packages/algorithms/src/**/*.test.ts` |   459 | Every algorithm returns the right answer, including on edge cases        |
-| Shared schemas    | Vitest          | `packages/shared/src/**/*.test.ts`     |    38 | Request validation accepts and refuses exactly what the API documents    |
-| Benchmarks        | Vitest          | `benchmarks/**/*.test.ts`              |    90 | Generators are reproducible; the runner, CSV and report are correct      |
-| API (integration) | Vitest + PGlite | `apps/api/src/**/*.test.ts`            |   111 | Routes, SQL, transactions and error mapping, on a real PostgreSQL engine |
-| Web (unit)        | Vitest          | `apps/web/tests/unit/*.test.ts`        |    27 | Formatting helpers and the graph-editing draft                           |
-| End to end        | Playwright      | `apps/web/tests/e2e/*.spec.ts`         |    24 | The built app in a real browser against the real API                     |
-| Load              | k6              | `load-tests/api.k6.js`                 |     - | The API stays correct and responsive with 20 concurrent users            |
+| Layer             | Tool            | Where                                  | Tests | What it proves                                                              |
+| ----------------- | --------------- | -------------------------------------- | ----: | --------------------------------------------------------------------------- |
+| Algorithms        | Vitest          | `packages/algorithms/src/**/*.test.ts` |   459 | Every algorithm returns the right answer, including on edge cases           |
+| Shared schemas    | Vitest          | `packages/shared/src/**/*.test.ts`     |    40 | Request validation accepts and refuses exactly what the API documents       |
+| Benchmarks        | Vitest          | `benchmarks/**/*.test.ts`              |    90 | Generators are reproducible; the runner, CSV and report are correct         |
+| API (integration) | Vitest + PGlite | `apps/api/src/**/*.test.ts`            |   134 | Routes, SQL, transactions, error mapping and the worker pool, on PostgreSQL |
+| Web (unit)        | Vitest          | `apps/web/tests/unit/*.test.ts`        |    32 | Formatting helpers, the graph-editing draft and the layered layout          |
+| End to end        | Playwright      | `apps/web/tests/e2e/*.spec.ts`         |    30 | The built app in a real browser against the real API                        |
+| Load              | k6              | `load-tests/api.k6.js`                 |     - | The API stays correct and responsive with 20 concurrent users               |
 
-`pnpm check` runs formatting, lint, type-checking and the first five layers (725 tests).
+`pnpm check` runs formatting, lint, type-checking and the first five layers (755 tests).
 
 ## Commands
 
@@ -114,15 +114,18 @@ laptop that was doing other work; treat them as orders of magnitude.
 3. **A very long node id caused `500`.** Ids are in a unique database index, which cannot hold
    arbitrarily long values. Fixed: ids are limited to 200 characters (`400 VALIDATION_ERROR`).
 
-### Known limits, not fixed
+### Limits found here, fixed later
 
-- Import is slow for large graphs: about 0.6 ms per node or edge when the table above was
-  measured. It has since been rewritten (see "Optimizations" below) and is about 30% faster; most
-  of the remaining time is PostgreSQL maintaining three indexes and two foreign keys per row.
-- Analyses run on the server's only thread. A 6 s scaling request delays other requests for 6 s.
-  Worker threads would remove this; it is out of scope for the project.
-- Simulation responses contain every task of every schedule (8.5 MB at 25,000 nodes).
-- The graph view does not draw graphs above 1,500 nodes unless asked.
+- **Slow import** (about 15 s for 25,000 nodes + 75,000 edges). `EXPLAIN ANALYZE` showed 16 of
+  the 20 s of the edge insert were foreign-key trigger calls, one per row. The per-row keys on
+  nodes and edges were removed and their guarantees moved into the import and the delete (see
+  `docs/architecture.md`, section 5). Measured against the Docker PostgreSQL: store 21.6 s ->
+  3.4 s, full HTTP import 4.5 s, project delete 7.6 s -> 0.2 s.
+- **Analyses blocked the server.** They now run on a worker-thread pool; during a 7.5 s scaling
+  analysis 104 health checks were answered, the slowest in 0.48 s.
+- **8.5 MB simulation responses.** Responses are compressed (about 90% smaller).
+
+Still true: the graph view does not draw graphs above 1,500 nodes unless asked.
 
 ## End-to-end tests
 

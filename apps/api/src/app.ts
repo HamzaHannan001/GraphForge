@@ -10,6 +10,7 @@ import { DEFAULT_RESULTS_PATH } from './modules/benchmarks/benchmarks.service';
 import { graphRoutes } from './modules/graphs/graphs.routes';
 import { healthRoutes } from './modules/health/health.routes';
 import { projectRoutes } from './modules/projects/projects.routes';
+import { versionRoutes } from './modules/versions/versions.routes';
 import { dashboardRoutes } from './modules/reports/dashboard.routes';
 
 export interface BuildAppOptions {
@@ -83,6 +84,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     await app.register(projectRoutes, { db: options.db });
     await app.register(graphRoutes, { db: options.db, analysis: options.analysis ?? inlineRunner });
     await app.register(dashboardRoutes, { db: options.db });
+    await app.register(versionRoutes, {
+      db: options.db,
+      analysis: options.analysis ?? inlineRunner,
+    });
   }
 
   return app;

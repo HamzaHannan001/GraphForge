@@ -95,12 +95,29 @@ stops the process with a readable message.
 Feature code is organised by module under `src/modules/`. Each module has a `*.routes.ts` file
 (HTTP: parse and validate input, call a service or repository, wrap the result) and, where needed,
 a `*.repository.ts` (SQL) or `*.service.ts` file. The modules are `projects`,
-`graphs`, `analysis`, `optimizer`, `benchmarks`, `reports` and `health`.
+`graphs`, `versions` (version comparison, saved what-if scenarios), `analysis`, `optimizer`,
+`benchmarks`, `reports` and `health`.
 
 The service files (`analysis`, `optimizer`, `benchmarks`) are the only places where the API
 calls the algorithm package. They convert the engine's results (Maps, Sets) into the plain JSON
 shapes defined in `packages/shared` and select what the graph view should highlight. They
 contain no algorithm logic.
+
+### Analyses run on worker threads
+
+Every analysis endpoint (validate, traverse, sort, cycles, critical path, simulate, scaling,
+incremental, what-if, benchmark, compare) describes its work as a plain-data task
+(`src/analysis/tasks.ts`) and hands it to an `AnalysisRunner`. The servers use a `WorkerPool`
+(`src/analysis/runner.ts`): up to `min(4, cores - 1)` worker threads, further tasks queue. The
+algorithms are synchronous and CPU-bound; on the main thread a 6 s scaling request on a
+25,000-node graph made every other request, health checks included, wait 6 s. In the pool the
+event loop stays free (measured: 104 health checks answered during a 7.5 s analysis, slowest
+0.48 s). Errors cross the thread boundary with their code, so HTTP statuses are unchanged. A
+worker that crashes fails only its own task and is replaced. Tests use the inline runner (same
+code, calling thread); `runner.test.ts` and the version tests run the real pool.
+
+Responses above 4 KB are compressed (brotli/gzip): a simulation of a 25,000-node graph is 8.5 MB
+of JSON and shrinks by about 90%.
 
 Errors are converted to the response envelope in one function (`src/errors.ts`), which also maps
 algorithm errors to HTTP statuses: unknown node 404, cyclic graph 409, invalid graph 422.
@@ -139,21 +156,28 @@ PostgreSQL through Drizzle ORM. Schema: `apps/api/src/db/schema.ts`; generated S
 users            (id, email, created_at)                              -- reserved; no auth in the MVP
 projects         (id, name, description, created_at)
 graph_versions   (id, project_id -> projects, version, created_at)
-graph_nodes      (id, graph_version_id -> graph_versions, name, duration, metadata, position)
-graph_edges      (id, graph_version_id -> graph_versions, source_id -> graph_nodes,
-                  target_id -> graph_nodes, position)
+graph_nodes      (id, graph_version_id, name, duration, metadata, position)
+graph_edges      (id, graph_version_id, source_id, target_id, position)
+what_if_scenarios(id, graph_version_id -> graph_versions, name, request, created_at)
 ```
 
-| Rule                                   | How it is enforced                                                                |
-| -------------------------------------- | --------------------------------------------------------------------------------- |
-| Version numbers are unique per project | Unique index on `(project_id, version)`                                           |
-| Node ids are unique within a graph     | Unique index on `(graph_version_id, name)`                                        |
-| No duplicate edges                     | Unique index on `(graph_version_id, source_id, target_id)`                        |
-| Edges reference existing nodes         | Foreign keys from `source_id` / `target_id` to `graph_nodes`                      |
-| Deleting a project removes everything  | `ON DELETE CASCADE` from projects to versions to nodes and edges                  |
-| Versions are immutable                 | The API has no update or delete operation for versions, nodes or edges            |
-| A version is all-or-nothing            | Version, nodes and edges are inserted in one transaction                          |
-| No two imports get the same number     | The project row is locked (`SELECT ... FOR UPDATE`) while the next number is read |
+`graph_nodes` and `graph_edges` have no foreign keys, on purpose. PostgreSQL checks a foreign key
+with one trigger call per inserted row; for a 25,000-node graph with 75,000 edges those checks
+were 16 of the 20 s the import took (measured with `EXPLAIN ANALYZE`). The rows are written only
+by the import, in the transaction that creates their version, and deleted only with their
+project, so the guarantees the keys gave are kept by those two code paths instead (table below).
+Import of that graph: 21.6 s -> 3.4 s; deleting it: 7.6 s -> 0.2 s.
+
+| Rule                                   | How it is enforced                                                                                                                                  |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Version numbers are unique per project | Unique index on `(project_id, version)`                                                                                                             |
+| Node ids are unique within a graph     | Unique index on `(graph_version_id, name)`                                                                                                          |
+| No duplicate edges                     | Unique index on `(graph_version_id, source_id, target_id)`                                                                                          |
+| Edges reference existing nodes         | The import takes both ends from the nodes it has just inserted; an unknown end is null, which `NOT NULL` rejects, rolling the version back (tested) |
+| Deleting a project removes everything  | `deleteProject` deletes edges, nodes and the project in one transaction; versions and scenarios cascade (tested: no orphan rows)                    |
+| Versions are immutable                 | The API has no update or delete operation for versions, nodes or edges                                                                              |
+| A version is all-or-nothing            | Version, nodes and edges are inserted in one transaction                                                                                            |
+| No two imports get the same number     | The project row is locked (`SELECT ... FOR UPDATE`) while the next number is read                                                                   |
 
 `position` columns preserve the order of nodes and edges in the imported document, so an export
 returns exactly what was imported. The unique indexes double as the lookup indexes for "all

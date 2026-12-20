@@ -328,3 +328,25 @@ independent of how many durations are changed.
 
 The API additionally sorts the differing tasks by the size of their shift, O(D log D) for D
 differing tasks (D <= V), and returns at most 500 of them with the exact count.
+
+## 11. Version comparison
+
+### `compareGraphs` (API, `modules/versions/compare.service.ts`)
+
+Two hash maps of node durations and two hash sets of edge keys give the structural difference in
+**O(V₁ + V₂ + E₁ + E₂)** expected time. Sorting the duration changes adds O(C log C) for C changed
+tasks. The figures for each side are one cycle check O(V + E), one critical-path analysis
+O(V + E) and three schedules O(V log V + E) each, so the whole comparison is
+**O((V + E) + V log V)** per side. Space: O(V + E).
+
+## 12. Graph drawing (web app)
+
+### `orderLevels` and `layeredPositions` (`apps/web/app/utils/layout.ts`)
+
+Barycentre crossing reduction, the second phase of Sugiyama layered drawing. Each sweep visits
+every level once; for every task it averages the positions of its neighbours in the adjacent
+level (O(deg) per task, O(V + E) per sweep) and sorts the level (O(V log V) per sweep). With a
+constant number of sweeps (4) the total is **O(V log V + E)**. Minimising crossings exactly is
+NP-hard even for two levels, which is why a heuristic is used; the unit tests check that it never
+adds crossings on the cases tested and removes all of them on the tangled example.
+Placing tasks, including wrapping wide levels onto sub-rows, is O(V).

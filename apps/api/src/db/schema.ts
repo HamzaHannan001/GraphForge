@@ -1,5 +1,7 @@
+import type { WhatIfRequest } from '@graphforge/shared';
 import {
   doublePrecision,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -97,4 +99,23 @@ export const graphEdges = pgTable(
       table.targetId,
     ),
   ],
+);
+
+/**
+ * What-if configurations kept for a graph version (baseline and scenario
+ * settings plus duration changes, as sent to `POST /api/graphs/:id/what-if`).
+ * Few rows per version, so the foreign key and its cascade cost nothing.
+ */
+export const whatIfScenarios = pgTable(
+  'what_if_scenarios',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    graphVersionId: uuid('graph_version_id')
+      .notNull()
+      .references(() => graphVersions.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    request: jsonb('request').$type<WhatIfRequest>().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('what_if_scenarios_version_idx').on(table.graphVersionId)],
 );

@@ -95,13 +95,11 @@ const ROW_GAP = 66;
 const COLUMN_GAP = 28;
 
 /**
- * Positions for the layered arrangement, from the API's dependency levels.
- * Only drawing decisions are made here: the order of the nodes within a row
- * (each node near the average position of its prerequisites, which keeps
- * edges short) and the spacing. Returns null when the levels do not describe
- * the drawn graph, for example while it has unsaved edits.
+ * Positions for the layered arrangement, from the API's dependency levels
+ * (see utils/layout.ts). Returns null when the levels do not describe the
+ * drawn graph, for example while it has unsaved edits.
  */
-function layeredPositions(): Map<string, { x: number; y: number }> | null {
+function layeredLayout(): Map<string, { x: number; y: number }> | null {
   const levels = props.levels;
   if (levels === null) return null;
   const drawn = new Set(props.graph.nodes.map((node) => node.id));
@@ -114,12 +112,6 @@ function layeredPositions(): Map<string, { x: number; y: number }> | null {
   }
   if (placed !== drawn.size) return null;
 
-  const prerequisites = new Map<string, string[]>();
-  for (const edge of props.graph.edges) {
-    const list = prerequisites.get(edge.to);
-    if (list === undefined) prerequisites.set(edge.to, [edge.from]);
-    else list.push(edge.from);
-  }
   // Same box width as in toElements, plus the node padding.
   const boxWidth = new Map(
     props.graph.nodes.map((node) => [
@@ -127,36 +119,16 @@ function layeredPositions(): Map<string, { x: number; y: number }> | null {
       Math.max(node.id.length, String(node.duration).length, 3) * 7 + 16,
     ]),
   );
-
-  const positions = new Map<string, { x: number; y: number }>();
-  levels.forEach((level, row) => {
-    const preferred = new Map<string, number>();
-    level.forEach((id, index) => {
-      const above = (prerequisites.get(id) ?? []).flatMap((from) => {
-        const position = positions.get(from);
-        return position === undefined ? [] : [position.x];
-      });
-      preferred.set(
-        id,
-        above.length === 0 ? index : above.reduce((sum, x) => sum + x, 0) / above.length,
-      );
-    });
-    const ordered = [...level].sort((a, b) => preferred.get(a)! - preferred.get(b)!);
-    const rowWidth =
-      ordered.reduce((sum, id) => sum + boxWidth.get(id)!, 0) + COLUMN_GAP * (ordered.length - 1);
-    let x = -rowWidth / 2;
-    for (const id of ordered) {
-      const width = boxWidth.get(id)!;
-      positions.set(id, { x: x + width / 2, y: row * ROW_GAP });
-      x += width + COLUMN_GAP;
-    }
+  return layeredPositions(props.graph, levels, {
+    boxWidth: (id) => boxWidth.get(id)!,
+    rowGap: ROW_GAP,
+    columnGap: COLUMN_GAP,
   });
-  return positions;
 }
 
 function runLayout() {
   if (cy === null) return;
-  const layered = props.arrangement === 'layered' ? layeredPositions() : null;
+  const layered = props.arrangement === 'layered' ? layeredLayout() : null;
   if (props.arrangement === 'circle') {
     cy.layout({ name: 'circle', padding: 24, animate: false }).run();
   } else if (layered !== null) {

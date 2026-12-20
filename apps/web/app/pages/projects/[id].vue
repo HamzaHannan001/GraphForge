@@ -71,6 +71,28 @@ async function deleteProject() {
   }
 }
 
+// --- Compare two versions ---------------------------------------------------
+
+const compareBefore = ref('');
+const compareAfter = ref('');
+// Default: the previous version against the latest one.
+watch(
+  data,
+  (project) => {
+    const versions = project?.versions ?? [];
+    if (versions.length >= 2) {
+      compareAfter.value = versions[0]!.id;
+      compareBefore.value = versions[1]!.id;
+    }
+  },
+  { immediate: true },
+);
+
+function openComparison() {
+  if (compareBefore.value === '' || compareAfter.value === '') return;
+  return navigateTo(`/graphs/${compareBefore.value}/compare?with=${compareAfter.value}`);
+}
+
 // --- Import -----------------------------------------------------------------
 
 const EXAMPLE_GRAPH = {
@@ -267,6 +289,41 @@ async function importGraph() {
               <UiButton size="sm" :to="`/graphs/${version.id}`">Open</UiButton>
             </li>
           </ul>
+        </UiCard>
+
+        <UiCard
+          v-if="data.versions.length >= 2"
+          class="lg:col-span-2 lg:order-last"
+          title="Compare two versions"
+          description="See which tasks and dependencies changed, and how the critical path and build time moved."
+        >
+          <form class="flex flex-wrap items-end gap-3" @submit.prevent="openComparison">
+            <label class="text-xs font-medium text-ink-muted">
+              From
+              <select
+                v-model="compareBefore"
+                class="mt-1.5 block h-9 rounded-md border border-line-strong bg-raised px-2 text-sm"
+                data-test="compare-before"
+              >
+                <option v-for="version in data.versions" :key="version.id" :value="version.id">
+                  v{{ version.version }}
+                </option>
+              </select>
+            </label>
+            <label class="text-xs font-medium text-ink-muted">
+              To
+              <select
+                v-model="compareAfter"
+                class="mt-1.5 block h-9 rounded-md border border-line-strong bg-raised px-2 text-sm"
+                data-test="compare-after"
+              >
+                <option v-for="version in data.versions" :key="version.id" :value="version.id">
+                  v{{ version.version }}
+                </option>
+              </select>
+            </label>
+            <UiButton type="submit" variant="primary">Compare</UiButton>
+          </form>
         </UiCard>
 
         <UiCard

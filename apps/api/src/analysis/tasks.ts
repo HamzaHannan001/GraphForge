@@ -17,6 +17,7 @@ import {
   analyseValidation,
 } from '../modules/analysis/analysis.service';
 import { benchmarkGraph } from '../modules/benchmarks/benchmarks.service';
+import { compareGraphs } from '../modules/versions/compare.service';
 import {
   analyseIncremental,
   analyseScaling,
@@ -38,7 +39,8 @@ export type AnalysisTask =
   | { kind: 'scaling'; graph: GraphInput; request: ScalingRequest }
   | { kind: 'incremental'; graph: GraphInput; request: IncrementalRequest }
   | { kind: 'what-if'; graph: GraphInput; request: WhatIfRequest }
-  | { kind: 'benchmark'; graph: GraphInput; request: GraphBenchmarkRequest };
+  | { kind: 'benchmark'; graph: GraphInput; request: GraphBenchmarkRequest }
+  | { kind: 'compare'; before: GraphInput; after: GraphInput; workers: number };
 
 /** Runs a task with the analysis services. The same code runs inline and in workers. */
 export function executeAnalysis(task: AnalysisTask): unknown {
@@ -70,5 +72,7 @@ export function executeAnalysis(task: AnalysisTask): unknown {
       return analyseWhatIf(buildGraph(task.graph), task.request);
     case 'benchmark':
       return benchmarkGraph(task.graph, task.request);
+    case 'compare':
+      return compareGraphs(task.before, task.after, task.workers);
   }
 }

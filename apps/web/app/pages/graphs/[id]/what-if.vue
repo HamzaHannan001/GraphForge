@@ -6,6 +6,7 @@ import {
   type GraphStatistics,
   type GraphValidationAnalysis,
   type GraphVersionDetail,
+  type SavedScenario,
   type SchedulingStrategyId,
   type WhatIfAnalysis,
 } from '@graphforge/shared';
@@ -124,6 +125,78 @@ watch([baseline, scenario, edits, graphId], () => {
   result.value = null;
   failure.value = null;
 });
+
+// --- Saved scenarios -----------------------------------------------------------
+
+const scenarios = ref<SavedScenario[]>([]);
+const scenariosError = ref<string | null>(null);
+const scenarioName = ref('');
+const savingScenario = ref(false);
+
+async function loadScenarios() {
+  const id = graphId.value;
+  scenariosError.value = null;
+  try {
+    const list = await api.get<SavedScenario[]>(`/api/graphs/${id}/scenarios`);
+    if (id === graphId.value) scenarios.value = list;
+  } catch (cause) {
+    if (id === graphId.value) scenariosError.value = describeError(cause);
+  }
+}
+watch(graphId, loadScenarios, { immediate: true });
+
+async function saveCurrentScenario() {
+  const name = scenarioName.value.trim();
+  scenariosError.value = null;
+  if (name === '') {
+    scenariosError.value = 'Give the scenario a name.';
+    return;
+  }
+  if (!inputsValid.value) return;
+  savingScenario.value = true;
+  try {
+    const saved = await api.post<SavedScenario>(`/api/graphs/${graphId.value}/scenarios`, {
+      name,
+      request: {
+        baseline: { ...baseline },
+        scenario: { ...scenario, durations: edits.value },
+      },
+    });
+    scenarios.value = [saved, ...scenarios.value];
+    scenarioName.value = '';
+  } catch (cause) {
+    scenariosError.value = describeError(cause);
+  } finally {
+    savingScenario.value = false;
+  }
+}
+
+/** Puts a saved scenario back into the inputs and runs the comparison. */
+async function applyScenario(saved: SavedScenario) {
+  Object.assign(baseline, saved.request.baseline);
+  const { durations, ...settings } = saved.request.scenario;
+  Object.assign(scenario, settings);
+  edits.value = durations.map((entry) => ({ ...entry }));
+  // Let the watcher that clears old results run first.
+  await nextTick();
+  await compare();
+}
+
+async function removeScenario(saved: SavedScenario) {
+  scenariosError.value = null;
+  try {
+    await api.delete(`/api/graphs/${graphId.value}/scenarios/${saved.id}`);
+    scenarios.value = scenarios.value.filter((entry) => entry.id !== saved.id);
+  } catch (cause) {
+    scenariosError.value = describeError(cause);
+  }
+}
+
+const describeScenario = (saved: SavedScenario) => {
+  const { baseline: before, scenario: after } = saved.request;
+  const changes = after.durations.length;
+  return `${before.workers} → ${after.workers} workers · ${STRATEGY_META[before.strategy].label} → ${STRATEGY_META[after.strategy].label}${changes > 0 ? ` · ${changes} duration change${changes === 1 ? '' : 's'}` : ''}`;
+};
 
 const formatPercent = (fraction: number) => `${formatDecimal(fraction * 100)}%`;
 const signed = (value: number, format: (value: number) => string = formatDecimal) =>
@@ -379,6 +452,58 @@ const inputClass =
             Workers must be a whole number from 1 to {{ MAX_WORKERS }}.
           </p>
         </div>
+
+        <UiCard
+          class="mt-4"
+          title="Saved scenarios"
+          description="Keep a setup to run again later. Scenarios belong to this graph version."
+        >
+          <form class="flex flex-wrap items-end gap-2" @submit.prevent="saveCurrentScenario">
+            <label class="text-xs font-medium text-ink-muted">
+              Name
+              <input
+                v-model="scenarioName"
+                maxlength="120"
+                placeholder="e.g. Faster auth, 8 workers"
+                class="mt-1.5 block w-64"
+                :class="inputClass"
+                data-test="scenario-name"
+              />
+            </label>
+            <UiButton type="submit" :loading="savingScenario" :disabled="!inputsValid">
+              Save current setup
+            </UiButton>
+          </form>
+          <p v-if="scenariosError" class="mt-2 text-xs text-bad" role="alert">
+            {{ scenariosError }}
+          </p>
+          <p v-if="scenarios.length === 0" class="mt-3 text-xs text-ink-faint">
+            No saved scenarios yet.
+          </p>
+          <ul v-else class="mt-3 divide-y divide-line" data-test="saved-scenarios">
+            <li
+              v-for="saved in scenarios"
+              :key="saved.id"
+              class="flex flex-wrap items-center justify-between gap-3 py-2"
+            >
+              <div class="min-w-0">
+                <p class="truncate text-sm">{{ saved.name }}</p>
+                <p class="tabular text-xs text-ink-muted">{{ describeScenario(saved) }}</p>
+              </div>
+              <div class="flex gap-1.5">
+                <UiButton size="sm" @click="applyScenario(saved)">Load and compare</UiButton>
+                <UiButton
+                  size="sm"
+                  variant="ghost"
+                  :aria-label="`Delete scenario ${saved.name}`"
+                  @click="removeScenario(saved)"
+                >
+                  Delete
+                </UiButton>
+              </div>
+            </li>
+          </ul>
+        </UiCard>
 
         <UiNotice v-if="failure" class="mt-4" tone="bad" title="Comparison failed">
           {{ failure }}

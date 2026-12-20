@@ -25,12 +25,13 @@ tool: it does not compile software or replace build systems such as npm, Maven o
 
 | Area             | What it does                                                                                        |
 | ---------------- | --------------------------------------------------------------------------------------------------- |
-| Graph analysis   | BFS, DFS, topological sort (Kahn and DFS), cycle detection, strongly connected components (Tarjan)  |
+| Graph analysis   | BFS, DFS (with step-by-step replay), topological sort, cycle detection, SCCs (Tarjan)               |
 | Critical path    | Earliest and latest times and slack of every task; the chain that fixes the minimum completion time |
 | Scheduling       | Four strategies (sequential, FIFO, critical path first, longest task first) on 1 to 64 workers      |
-| Optimization Lab | Strategy comparison, Gantt timeline, worker utilisation, makespan against worker count              |
+| Optimization Lab | Strategy comparison, Gantt timeline with critical tasks and search, makespan against worker count   |
 | Incremental      | What must be rebuilt after a change, and how much time is saved                                     |
-| What-if          | Compare two configurations: workers, strategy, task durations                                       |
+| What-if          | Compare two configurations: workers, strategy, task durations; save scenarios to run again          |
+| Versions         | Compare two graph versions: changed tasks and dependencies, critical path and build time            |
 | Benchmarks       | Measured running time of every algorithm up to 50,000 nodes, with charts and CSV export             |
 | Projects         | Import and export JSON, edit in the browser, immutable graph versions stored in PostgreSQL          |
 

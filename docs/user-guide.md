@@ -53,6 +53,10 @@ Every import or saved edit creates a new **version**. Versions are never changed
 result always belongs to a known graph and you can go back to any earlier version from the
 project page. **Export JSON** on the graph page downloads a version exactly as it was imported.
 
+With two or more versions, **Compare two versions** on the project page shows what changed
+between them: tasks and dependencies added or removed, new durations (largest change first), and
+how total work, the critical path and the build time on a chosen number of workers moved.
+
 **Edit** on the project page changes its name and description. **Delete** removes the project
 with all of its versions after you confirm; this cannot be undone.
 
@@ -60,8 +64,9 @@ with all of its versions after you confirm; this cannot be undone.
 
 The graph is drawn in rows: every task is below all of its prerequisites. Scroll to zoom, drag to
 pan, click a node or edge to select it. **Fit** shows the whole graph; **Re-arrange** restores the
-layout. Graphs above 1,500 nodes are not drawn until you ask, because the picture stops being
-useful; every analysis still works.
+layout. Within each row the order is chosen to reduce edge crossings, and a row with more than
+40 tasks is spread over several lines. Graphs above 1,500 nodes are not drawn until you ask,
+because the picture stops being useful; every analysis still works.
 
 The four tiles show the number of nodes and edges, the total duration (the time one worker
 needs) and the maximum depth (the longest chain of dependencies, in edges).
@@ -74,6 +79,10 @@ needs) and the maximum depth (the longest chain of dependencies, in edges).
 | **Topological sort** | A valid execution order, or the tasks blocked by a circular dependency                                    |
 | **Find cycles**      | Each group of tasks that depend on each other in a circle, with one example cycle, highlighted in red     |
 | **Critical path**    | The minimum completion time, the chain of tasks that causes it, and start, finish and slack of every task |
+
+After **BFS** or **DFS**, the result panel can replay the traversal: **Play**, **Pause**, the
+step buttons and **Restart** show the nodes being reached one at a time, the current one with a
+halo, and the step line says from which node it was reached (and its level, for BFS).
 
 **Slack** is how long a task can be delayed without delaying the whole build. Tasks on the critical
 path have none: to finish sooner you must shorten one of them or remove a dependency between them.
@@ -103,9 +112,10 @@ Open it from the graph page. It answers: _how long does this build take on N wor
   theoretically possible (the larger of the critical path and total work divided by workers).
   "Optimal" is proven. A positive figure does not prove that a faster schedule exists.
 - **Schedule timeline**: a Gantt chart, one row per worker. Hover a bar for the task and its
-  times; scroll to zoom.
+  times; scroll to zoom. Critical tasks (no slack) are outlined and underlined. **Find task**
+  fades every other bar and lists where the matching tasks run.
 - **Makespan by number of workers**: where adding workers stops helping. The line can never go
-  below the critical path.
+  below the critical path. **Up to** widens the chart from 8 up to 64 workers.
 - **Incremental rebuild**: name the tasks that changed. GraphForge lists everything that must run
   again (the changed tasks and everything depending on them), what is reused, and the time saved
   against a full build.
@@ -119,6 +129,10 @@ moved, and which tasks are scheduled differently.
 
 Typical questions: _is it worth paying for 8 workers instead of 4? What if we make the slowest
 test suite twice as fast? Does it matter which strategy the build tool uses?_
+
+**Save current setup** keeps the baseline, the scenario and its duration changes under a name;
+**Load and compare** puts them back and runs the comparison. Saved scenarios belong to one graph
+version.
 
 More workers do not always help: a list scheduler can finish _later_ with an extra worker or a
 shorter task (Graham's anomalies). What-if shows this when it happens.
@@ -166,4 +180,4 @@ to go faster, the chain `config … release` itself has to change.
 
 - No user accounts: everyone who can reach the app sees every project.
 - Scheduling assumes identical workers and tasks that cannot be interrupted.
-- Importing a very large graph is slow (roughly 10 to 15 s for 25,000 nodes and 75,000 edges).
+- Importing 25,000 nodes and 75,000 edges takes a few seconds (about 4.5 s measured).

@@ -103,6 +103,10 @@ Returns `201` with a `ProjectSummary`:
 
 ### `GET /api/projects` - list projects
 
+Query: `limit` (1-200, default 50) and `offset` (default 0). The `X-Total-Count` response header
+holds the number of projects. Projects are ordered newest first (ties broken by id, so pages never
+overlap).
+
 Returns `ProjectSummary[]`, newest first. `latestVersion` is a `GraphVersionSummary` or `null`:
 
 ```json
@@ -491,6 +495,42 @@ because the graph is cyclic).
   graph cannot be benchmarked through the API at all (use `pnpm benchmark`).
 - `422 EMPTY_GRAPH` if the graph has no nodes.
 - `400 VALIDATION_ERROR` for an unknown algorithm id or an out-of-range count.
+
+## Versions and scenarios
+
+### `POST /api/graphs/:id/compare` - compare two graph versions
+
+Body: `{ "other": "<graph version id>", "workers"?: 1-64 (default 4) }`. `:id` is the "before"
+side, `other` the "after" side; they may belong to different projects. Returns:
+
+- `before`, `after`: the two `GraphVersionSummary`s with `projectName`.
+- `figures.before` / `figures.after`: `nodeCount`, `edgeCount`, `totalWork`, `isAcyclic`,
+  `criticalPathLength`, `criticalPath`, `makespan` (shortest of the three parallel strategies on
+  `workers` workers) and `bestStrategy`. The last four are `null` for a cyclic graph.
+- `nodes`: `added`, `removed` (ids) and `durationChanged` (`{ id, before, after }`, largest change
+  first), each with a full count (`addedCount`, ...), and `unchangedCount`.
+- `edges`: `added` and `removed` (`{ from, to }`) with counts.
+- `listLimit`: lists are cut at this many entries (500); the counts are complete.
+
+`400` for a bad body, `404` if either version does not exist (`Graph to compare with not found`
+for `other`). Runs on an analysis worker thread.
+
+### `GET /api/graphs/:id/scenarios` - saved what-if scenarios
+
+`SavedScenario[]` of this version, newest first: `{ id, graphVersionId, name, request, createdAt }`,
+where `request` is a `POST /api/graphs/:id/what-if` body with its defaults filled in. `404` if the
+version does not exist.
+
+### `POST /api/graphs/:id/scenarios` - save a scenario
+
+Body: `{ "name": string (1-120 characters), "request": <what-if body> }`. `201` with the
+`SavedScenario`. `400` for an invalid name or request; `404 VERTEX_NOT_FOUND` if a duration change
+names a task that is not in this graph; `404` if the version does not exist.
+
+### `DELETE /api/graphs/:id/scenarios/:scenarioId`
+
+`204`; `404` if this version has no scenario with that id. Scenarios are also deleted with their
+project.
 
 ## Dashboard
 
