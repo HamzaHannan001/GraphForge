@@ -1,11 +1,22 @@
-import { createProjectSchema, graphInputSchema, idParamSchema } from '@graphforge/shared';
+import {
+  createProjectSchema,
+  graphInputSchema,
+  idParamSchema,
+  updateProjectSchema,
+} from '@graphforge/shared';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '../../db/client';
 import { AppError } from '../../errors';
 import { ok, parseInput } from '../../http';
 import { analyseValidation } from '../analysis/analysis.service';
 import { createGraphVersion } from '../graphs/graphs.repository';
-import { createProject, getProject, listProjects } from './projects.repository';
+import {
+  createProject,
+  deleteProject,
+  getProject,
+  listProjects,
+  updateProject,
+} from './projects.repository';
 
 export async function projectRoutes(app: FastifyInstance, options: { db: Database }) {
   const { db } = options;
@@ -25,6 +36,25 @@ export async function projectRoutes(app: FastifyInstance, options: { db: Databas
       throw AppError.notFound('Project');
     }
     return ok(project);
+  });
+
+  app.patch('/api/projects/:id', async (request) => {
+    const { id } = parseInput(idParamSchema, request.params);
+    const changes = parseInput(updateProjectSchema, request.body);
+    const project = await updateProject(db, id, changes);
+    if (project === null) {
+      throw AppError.notFound('Project');
+    }
+    return ok(project);
+  });
+
+  // Removes the project and everything stored under it. No undo.
+  app.delete('/api/projects/:id', async (request, reply) => {
+    const { id } = parseInput(idParamSchema, request.params);
+    if (!(await deleteProject(db, id))) {
+      throw AppError.notFound('Project');
+    }
+    return reply.status(204).send();
   });
 
   // Creates a new, immutable graph version. This is also the import endpoint:

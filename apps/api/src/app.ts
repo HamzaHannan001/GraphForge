@@ -36,7 +36,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     bodyLimit: 10 * 1024 * 1024,
   });
 
-  await app.register(cors, { origin: options.corsOrigin });
+  // PATCH and DELETE are not CORS-safelisted, so they must be allowed explicitly.
+  await app.register(cors, {
+    origin: options.corsOrigin,
+    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
+  });
 
   // Every error leaves the API in the same JSON envelope.
   app.setNotFoundHandler((request, reply) => {

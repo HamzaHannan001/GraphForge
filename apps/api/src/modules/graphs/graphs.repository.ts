@@ -102,10 +102,15 @@ export async function getGraphVersion(
   db: Database,
   versionId: string,
 ): Promise<GraphVersionDetail | null> {
-  const [version] = await db.select().from(graphVersions).where(eq(graphVersions.id, versionId));
-  if (version === undefined) {
+  const [found] = await db
+    .select({ version: graphVersions, projectName: projects.name })
+    .from(graphVersions)
+    .innerJoin(projects, eq(projects.id, graphVersions.projectId))
+    .where(eq(graphVersions.id, versionId));
+  if (found === undefined) {
     return null;
   }
+  const { version, projectName } = found;
 
   const nodeRows = await db
     .select()
@@ -131,6 +136,7 @@ export async function getGraphVersion(
   return {
     id: version.id,
     projectId: version.projectId,
+    projectName,
     version: version.version,
     nodeCount: nodeRows.length,
     edgeCount: edgeRows.length,

@@ -93,5 +93,8 @@ export const graphEdges = pgTable(
       table.targetId,
     ),
     index('graph_edges_target_idx').on(table.targetId),
+    // Deleting a node cascades to the edges leaving it; without this index each
+    // deleted node scans the whole edge table (slow project deletion).
+    index('graph_edges_source_idx').on(table.sourceId),
   ],
 );

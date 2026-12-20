@@ -303,7 +303,7 @@ const inputClass =
           <NuxtLink to="/projects" class="hover:text-ink">Projects</NuxtLink>
           <span class="mx-1.5">/</span>
           <NuxtLink :to="`/projects/${data.version.projectId}`" class="hover:text-ink">
-            Project
+            {{ data.version.projectName }}
           </NuxtLink>
           <span class="mx-1.5">/</span>
           <span>v{{ data.version.version }}</span>

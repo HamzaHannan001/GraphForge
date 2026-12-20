@@ -16,11 +16,29 @@ import {
   whatIfRequestSchema,
 } from './optimizer';
 import { MAX_DURATION, graphInputSchema } from './graph';
-import { createProjectSchema, idParamSchema } from './project';
+import { createProjectSchema, idParamSchema, updateProjectSchema } from './project';
 import { isStorableJson, isStorableText } from './text';
 
 const ok = (schema: { safeParse: (value: unknown) => { success: boolean } }, value: unknown) =>
   schema.safeParse(value).success;
+
+describe('updateProjectSchema', () => {
+  it('accepts a name, a description or both, trimmed', () => {
+    expect(updateProjectSchema.parse({ name: ' A ' })).toEqual({ name: 'A' });
+    expect(updateProjectSchema.parse({ description: '' })).toEqual({ description: '' });
+    expect(updateProjectSchema.parse({ name: 'A', description: 'B' })).toEqual({
+      name: 'A',
+      description: 'B',
+    });
+  });
+
+  it('rejects an empty change and the same bad values as creation', () => {
+    for (const body of [{}, { name: '' }, { name: '  ' }, { name: 'x'.repeat(121) }, { name: 1 }]) {
+      expect(ok(updateProjectSchema, body)).toBe(false);
+    }
+    expect(ok(updateProjectSchema, { description: 'x'.repeat(2001) })).toBe(false);
+  });
+});
 
 describe('createProjectSchema', () => {
   it('trims the name and defaults the description', () => {

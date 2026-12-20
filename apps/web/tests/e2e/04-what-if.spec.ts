@@ -13,7 +13,7 @@ import {
 test('a slower task: the build takes longer and the critical path moves', async ({ page }) => {
   const { graphId } = await seedGraph('What-if', SPEC_GRAPH);
   await page.goto(`/graphs/${graphId}`);
-  await page.getByRole('link', { name: 'What-if' }).click();
+  await page.locator('a[href$="/what-if"]').click();
   await expect(page).toHaveURL(/\/what-if$/);
 
   await page.getByTestId('baseline-workers').fill('2');

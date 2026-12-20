@@ -30,14 +30,19 @@ export function describeError(error: unknown): string {
 export function useApi() {
   const baseURL = useRuntimeConfig().public.apiBase;
 
-  async function request<T>(path: string, method: 'GET' | 'POST', body?: unknown): Promise<T> {
-    let response: ApiResponse<T>;
+  type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+  async function request<T>(path: string, method: Method, body?: unknown): Promise<T> {
+    let response: ApiResponse<T> | undefined;
     try {
       response = await $fetch<ApiResponse<T>>(path, {
         baseURL,
         method,
-        // Always send a JSON body with POST so the content type is set.
-        body: method === 'POST' ? ((body ?? {}) as Record<string, unknown>) : undefined,
+        // Always send a JSON body with POST/PATCH so the content type is set.
+        body:
+          method === 'POST' || method === 'PATCH'
+            ? ((body ?? {}) as Record<string, unknown>)
+            : undefined,
       });
     } catch (cause) {
       const failure = cause as { data?: unknown; status?: number };
@@ -56,6 +61,10 @@ export function useApi() {
         null,
       );
     }
+    // 204 No Content (DELETE) has no envelope.
+    if (response === undefined || response === null || (response as unknown) === '') {
+      return undefined as T;
+    }
     if (!response.success) {
       throw new ApiError(response.error.code, response.error.message, null, response.error.details);
     }
@@ -65,5 +74,7 @@ export function useApi() {
   return {
     get: <T>(path: string) => request<T>(path, 'GET'),
     post: <T>(path: string, body?: unknown) => request<T>(path, 'POST', body),
+    patch: <T>(path: string, body: unknown) => request<T>(path, 'PATCH', body),
+    delete: (path: string) => request<void>(path, 'DELETE'),
   };
 }

@@ -29,6 +29,8 @@ export interface ProjectDetail extends ProjectSummary {
 
 /** A stored graph version together with its content. */
 export interface GraphVersionDetail extends GraphVersionSummary {
+  /** Name of the owning project, for breadcrumbs and headings. */
+  projectName: string;
   /** The graph in the import/export JSON format. */
   graph: GraphInput;
 }

@@ -1,0 +1,1 @@
+CREATE INDEX "graph_edges_source_idx" ON "graph_edges" USING btree ("source_id");

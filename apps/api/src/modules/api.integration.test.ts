@@ -139,6 +139,94 @@ describe('projects', () => {
   });
 });
 
+describe('renaming and deleting projects', () => {
+  async function patch(url: string, payload: unknown) {
+    return app.inject({ method: 'PATCH', url, payload: payload as object });
+  }
+
+  it('renames a project, changes its description, and keeps its versions', async () => {
+    const projectId = await createProject('Old name');
+    await createGraph(projectId, specGraph);
+
+    const renamed = await patch(`/api/projects/${projectId}`, { name: '  New name  ' });
+    expect(renamed.statusCode).toBe(200);
+    expect(renamed.json().data).toMatchObject({
+      name: 'New name',
+      description: '',
+      versionCount: 1,
+    });
+
+    const described = await patch(`/api/projects/${projectId}`, { description: 'Shop build' });
+    expect(described.json().data).toMatchObject({ name: 'New name', description: 'Shop build' });
+
+    const fetched = await app.inject({ method: 'GET', url: `/api/projects/${projectId}` });
+    expect(fetched.json().data).toMatchObject({ name: 'New name', description: 'Shop build' });
+  });
+
+  it('rejects an empty change, an empty name and a malformed id with 400', async () => {
+    const projectId = await createProject();
+    for (const body of [{}, { name: '   ' }, { name: 'x'.repeat(121) }]) {
+      const response = await patch(`/api/projects/${projectId}`, body);
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error.code).toBe('VALIDATION_ERROR');
+    }
+    expect((await patch('/api/projects/not-a-uuid', { name: 'X' })).statusCode).toBe(400);
+  });
+
+  it('returns 404 when renaming or deleting an unknown project', async () => {
+    expect((await patch(`/api/projects/${MISSING_ID}`, { name: 'X' })).statusCode).toBe(404);
+    const deleted = await app.inject({ method: 'DELETE', url: `/api/projects/${MISSING_ID}` });
+    expect(deleted.statusCode).toBe(404);
+    expect(deleted.json().error).toEqual({ code: 'NOT_FOUND', message: 'Project not found' });
+  });
+
+  it('deletes a project with all of its graph versions, nodes and edges', async () => {
+    const keptId = await createProject('Kept');
+    const keptVersion = await createGraph(keptId, specGraph);
+    const projectId = await createProject('Doomed');
+    const versionIds = [
+      await createGraph(projectId, specGraph),
+      await createGraph(projectId, cyclicGraph),
+    ];
+
+    const deleted = await app.inject({ method: 'DELETE', url: `/api/projects/${projectId}` });
+    expect(deleted.statusCode).toBe(204);
+    expect(deleted.body).toBe('');
+
+    expect(
+      (await app.inject({ method: 'GET', url: `/api/projects/${projectId}` })).statusCode,
+    ).toBe(404);
+    for (const id of versionIds) {
+      expect((await app.inject({ method: 'GET', url: `/api/graphs/${id}` })).statusCode).toBe(404);
+    }
+    const list = await app.inject({ method: 'GET', url: '/api/projects' });
+    const ids = list.json().data.map((project: { id: string }) => project.id);
+    expect(ids).not.toContain(projectId);
+    expect(ids).toContain(keptId);
+
+    // Nothing else was touched, and a second delete is a 404.
+    const kept = await app.inject({ method: 'GET', url: `/api/graphs/${keptVersion}` });
+    expect(kept.json().data.graph).toEqual(specGraph);
+    const again = await app.inject({ method: 'DELETE', url: `/api/projects/${projectId}` });
+    expect(again.statusCode).toBe(404);
+  });
+
+  it('allows PATCH and DELETE from the web origin (CORS preflight)', async () => {
+    const response = await app.inject({
+      method: 'OPTIONS',
+      url: `/api/projects/${MISSING_ID}`,
+      headers: {
+        origin: 'http://localhost:3000',
+        'access-control-request-method': 'DELETE',
+      },
+    });
+    expect(response.statusCode).toBe(204);
+    const allowed = String(response.headers['access-control-allow-methods']);
+    expect(allowed).toContain('PATCH');
+    expect(allowed).toContain('DELETE');
+  });
+});
+
 describe('graph versions (import / export)', () => {
   it('imports a graph and exports it unchanged', async () => {
     const projectId = await createProject();

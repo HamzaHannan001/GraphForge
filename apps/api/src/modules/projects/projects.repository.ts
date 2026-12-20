@@ -54,3 +54,25 @@ export async function getProject(db: Database, id: string): Promise<ProjectDetai
   const versions = await summariseVersions(db, [id]);
   return { ...toSummary(row, versions), versions };
 }
+
+/** Renames a project and/or changes its description; `null` if it does not exist. */
+export async function updateProject(
+  db: Database,
+  id: string,
+  changes: { name?: string; description?: string },
+): Promise<ProjectDetail | null> {
+  const [row] = await db.update(projects).set(changes).where(eq(projects.id, id)).returning();
+  if (row === undefined) {
+    return null;
+  }
+  return getProject(db, id);
+}
+
+/**
+ * Deletes a project with all of its graph versions, nodes and edges (the
+ * foreign keys cascade). Returns `false` if the project did not exist.
+ */
+export async function deleteProject(db: Database, id: string): Promise<boolean> {
+  const rows = await db.delete(projects).where(eq(projects.id, id)).returning({ id: projects.id });
+  return rows.length > 0;
+}

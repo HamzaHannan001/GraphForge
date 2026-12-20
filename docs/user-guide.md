@@ -53,6 +53,9 @@ Every import or saved edit creates a new **version**. Versions are never changed
 result always belongs to a known graph and you can go back to any earlier version from the
 project page. **Export JSON** on the graph page downloads a version exactly as it was imported.
 
+**Edit** on the project page changes its name and description. **Delete** removes the project
+with all of its versions after you confirm; this cannot be undone.
+
 ## The graph page
 
 The graph is drawn in rows: every task is below all of its prerequisites. Scroll to zoom, drag to
@@ -162,6 +165,5 @@ to go faster, the chain `config … release` itself has to change.
 ## Limits
 
 - No user accounts: everyone who can reach the app sees every project.
-- Projects cannot be renamed or deleted from the app.
 - Scheduling assumes identical workers and tasks that cannot be interrupted.
 - Importing a very large graph is slow (roughly 10 to 15 s for 25,000 nodes and 75,000 edges).

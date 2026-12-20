@@ -79,7 +79,7 @@ export function setup() {
   const small = post(`/api/projects/${projectId}/graphs`, SMALL, {});
   const medium = post(`/api/projects/${projectId}/graphs`, layered(50, 20), {});
   if (small.status !== 201 || medium.status !== 201) throw new Error('Could not import graphs');
-  return { smallId: small.json('data.id'), mediumId: medium.json('data.id') };
+  return { projectId, smallId: small.json('data.id'), mediumId: medium.json('data.id') };
 }
 
 export default function (data) {
@@ -128,4 +128,13 @@ export default function (data) {
   });
 
   check(http.get(`${API_BASE}/api/health`), { 'health: 200': (r) => r.status === 200 });
+}
+
+// Removes the project created in setup(), so repeated runs leave nothing behind.
+export function teardown(data) {
+  const response = http.del(`${API_BASE}/api/projects/${data.projectId}`, null, {
+    tags: { name: 'teardown' },
+  });
+  if (response.status !== 204)
+    console.warn(`Could not delete the test project: ${response.status}`);
 }

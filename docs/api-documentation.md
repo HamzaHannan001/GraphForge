@@ -121,6 +121,18 @@ Returns `ProjectSummary[]`, newest first. `latestVersion` is a `GraphVersionSumm
 Returns the `ProjectSummary` fields plus `versions`: every `GraphVersionSummary`, newest first.
 `404` if the project does not exist.
 
+### `PATCH /api/projects/:id` - rename a project
+
+Body: `{ "name"?: string, "description"?: string }`, at least one of them, with the same rules as
+creation (name 1-120 characters after trimming, description up to 2,000). Returns the updated
+project in the same shape as `GET /api/projects/:id`. Graph versions are not touched. `400` for
+an empty body or an invalid value, `404` if the project does not exist.
+
+### `DELETE /api/projects/:id` - delete a project
+
+Deletes the project with every graph version, node and edge stored under it. There is no undo.
+`204` with an empty body; `404` if the project does not exist (also on a second delete).
+
 ### `POST /api/projects/:id/graphs` - create a graph version (import)
 
 Body: a graph document. Creates version `n + 1` of the project and returns `201` with its
@@ -161,8 +173,8 @@ UUID.
 
 ### `GET /api/graphs/:id` - retrieve a graph version (export)
 
-Returns the `GraphVersionSummary` fields plus `graph`, the graph document exactly as imported
-(same node order, edge order and metadata).
+Returns the `GraphVersionSummary` fields plus `projectName` (the owning project's current name)
+and `graph`, the graph document exactly as imported (same node order, edge order and metadata).
 
 ### `POST /api/graphs/:id/validate`
 

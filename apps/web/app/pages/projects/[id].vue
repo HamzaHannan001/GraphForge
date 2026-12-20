@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   graphInputSchema,
+  updateProjectSchema,
   type GraphIssueInfo,
   type GraphVersionSummary,
   type ProjectDetail,
@@ -19,6 +20,56 @@ const { data, error, status, refresh } = useAsyncData(
 const loading = computed(() => status.value === 'idle' || status.value === 'pending');
 
 useHead({ title: () => `${data.value?.name ?? 'Project'} · GraphForge` });
+
+// --- Rename / delete -------------------------------------------------------
+
+type Panel = 'none' | 'edit' | 'delete';
+const panel = ref<Panel>('none');
+const editForm = reactive({ name: '', description: '' });
+const saving = ref(false);
+const deleting = ref(false);
+const manageError = ref<string | null>(null);
+
+function openPanel(next: Panel) {
+  manageError.value = null;
+  if (next === 'edit' && data.value) {
+    editForm.name = data.value.name;
+    editForm.description = data.value.description;
+  }
+  panel.value = panel.value === next ? 'none' : next;
+}
+
+async function saveProject() {
+  manageError.value = null;
+  const parsed = updateProjectSchema.safeParse(editForm);
+  if (!parsed.success) {
+    manageError.value = parsed.error.issues[0]?.message ?? 'Check the fields.';
+    return;
+  }
+  saving.value = true;
+  try {
+    data.value = await api.patch<ProjectDetail>(`/api/projects/${projectId.value}`, parsed.data);
+    panel.value = 'none';
+  } catch (cause) {
+    manageError.value = describeError(cause);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function deleteProject() {
+  manageError.value = null;
+  deleting.value = true;
+  try {
+    await api.delete(`/api/projects/${projectId.value}`);
+    // Lists elsewhere must not show the deleted project from cache.
+    clearNuxtData();
+    await navigateTo('/projects');
+  } catch (cause) {
+    manageError.value = describeError(cause);
+    deleting.value = false;
+  }
+}
 
 // --- Import -----------------------------------------------------------------
 
@@ -122,12 +173,68 @@ async function importGraph() {
           <span class="mx-1.5">/</span>
           <span>{{ data.name }}</span>
         </template>
-        <template v-if="data.latestVersion" #actions>
-          <UiButton variant="primary" :to="`/graphs/${data.latestVersion.id}`">
+        <template #actions>
+          <UiButton variant="ghost" @click="openPanel('edit')">Edit</UiButton>
+          <UiButton variant="ghost" @click="openPanel('delete')">Delete</UiButton>
+          <UiButton
+            v-if="data.latestVersion"
+            variant="primary"
+            :to="`/graphs/${data.latestVersion.id}`"
+          >
             Open current graph
           </UiButton>
         </template>
       </PageHeader>
+
+      <UiCard v-if="panel === 'edit'" class="mb-6" title="Edit project">
+        <form class="grid gap-4 sm:grid-cols-2" novalidate @submit.prevent="saveProject">
+          <div>
+            <label for="edit-project-name" class="text-xs font-medium text-ink-muted">Name</label>
+            <input
+              id="edit-project-name"
+              v-model="editForm.name"
+              type="text"
+              maxlength="120"
+              autocomplete="off"
+              class="mt-1.5 h-9 w-full rounded-md border border-line-strong bg-canvas px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label for="edit-project-description" class="text-xs font-medium text-ink-muted">
+              Description <span class="text-ink-faint">(optional)</span>
+            </label>
+            <input
+              id="edit-project-description"
+              v-model="editForm.description"
+              type="text"
+              maxlength="2000"
+              class="mt-1.5 h-9 w-full rounded-md border border-line-strong bg-canvas px-3 text-sm"
+            />
+          </div>
+          <p v-if="manageError" class="text-xs text-bad sm:col-span-2" role="alert">
+            {{ manageError }}
+          </p>
+          <div class="flex gap-2 sm:col-span-2">
+            <UiButton type="submit" variant="primary" :loading="saving">Save changes</UiButton>
+            <UiButton variant="ghost" @click="panel = 'none'">Cancel</UiButton>
+          </div>
+        </form>
+      </UiCard>
+
+      <UiNotice v-if="panel === 'delete'" class="mb-6" tone="bad" :title="`Delete “${data.name}”?`">
+        <p>
+          This removes the project and all
+          {{ data.versionCount === 1 ? '1 graph version' : `${data.versionCount} graph versions` }}.
+          It cannot be undone.
+        </p>
+        <p v-if="manageError" class="mt-2 text-xs" role="alert">{{ manageError }}</p>
+        <div class="mt-3 flex gap-2">
+          <UiButton size="sm" variant="danger" :loading="deleting" @click="deleteProject">
+            Delete project
+          </UiButton>
+          <UiButton size="sm" variant="ghost" @click="panel = 'none'">Cancel</UiButton>
+        </div>
+      </UiNotice>
 
       <div class="grid gap-6 lg:grid-cols-2">
         <UiCard
