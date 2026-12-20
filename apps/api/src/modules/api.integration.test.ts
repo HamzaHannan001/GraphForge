@@ -115,6 +115,26 @@ describe('projects', () => {
     });
   });
 
+  it('pages the project list, newest first, with the total in a header', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) ids.push(await createProject(`Paged ${i}`));
+    const first = await app.inject({ method: 'GET', url: '/api/projects?limit=2' });
+    const second = await app.inject({ method: 'GET', url: '/api/projects?limit=2&offset=2' });
+    const total = Number(first.headers['x-total-count']);
+    expect(total).toBeGreaterThanOrEqual(5);
+    const page1 = first.json().data.map((p: { id: string }) => p.id);
+    const page2 = second.json().data.map((p: { id: string }) => p.id);
+    expect(page1).toEqual([ids[4], ids[3]]);
+    expect(page2).toEqual([ids[2], ids[1]]);
+
+    const all = await app.inject({ method: 'GET', url: '/api/projects?limit=200' });
+    expect(all.json().data).toHaveLength(Math.min(total, 200));
+    for (const bad of ['limit=0', 'limit=201', 'offset=-1', 'limit=abc']) {
+      const response = await app.inject({ method: 'GET', url: `/api/projects?${bad}` });
+      expect(response.statusCode).toBe(400);
+    }
+  });
+
   it('gets one project with all versions, newest first', async () => {
     const projectId = await createProject('Versioned');
     await createGraph(projectId, specGraph);
@@ -247,6 +267,30 @@ describe('renaming and deleting projects', () => {
     expect(await nodeCount()).toBe(before);
     const project = await app.inject({ method: 'GET', url: `/api/projects/${projectId}` });
     expect(project.json().data.versionCount).toBe(0);
+  });
+
+  it('compresses large answers when the client accepts it', async () => {
+    const big = {
+      nodes: Array.from({ length: 2000 }, (_, i) => ({ id: `task-${i}`, duration: 1 + (i % 9) })),
+      edges: Array.from({ length: 1999 }, (_, i) => ({ from: `task-${i}`, to: `task-${i + 1}` })),
+    };
+    const versionId = await createGraph(await createProject('Compression'), big);
+    const plain = await app.inject({
+      method: 'POST',
+      url: `/api/graphs/${versionId}/simulate`,
+      payload: { workers: 4 },
+    });
+    const zipped = await app.inject({
+      method: 'POST',
+      url: `/api/graphs/${versionId}/simulate`,
+      payload: { workers: 4 },
+      headers: { 'accept-encoding': 'gzip' },
+    });
+    expect(zipped.statusCode).toBe(200);
+    expect(zipped.headers['content-encoding']).toBe('gzip');
+    expect(zipped.rawPayload.length).toBeLessThan(plain.rawPayload.length / 4);
+    const { gunzipSync } = await import('node:zlib');
+    expect(JSON.parse(gunzipSync(zipped.rawPayload).toString())).toEqual(plain.json());
   });
 
   it('allows PATCH and DELETE from the web origin (CORS preflight)', async () => {

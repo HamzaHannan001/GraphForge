@@ -1,5 +1,5 @@
 import type { GraphVersionSummary, ProjectDetail, ProjectSummary } from '@graphforge/shared';
-import { desc, eq, inArray } from 'drizzle-orm';
+import { count, desc, eq, inArray } from 'drizzle-orm';
 import type { Database } from '../../db/client';
 import { graphEdges, graphNodes, graphVersions, projects } from '../../db/schema';
 import { summariseVersions } from '../graphs/graphs.repository';
@@ -26,9 +26,16 @@ export async function createProject(
   return toSummary(row!, []);
 }
 
-/** All projects, newest first. */
-export async function listProjects(db: Database): Promise<ProjectSummary[]> {
-  const rows = await db.select().from(projects).orderBy(desc(projects.createdAt));
+/**
+ * Projects, newest first: all of them, or one page. The id breaks ties
+ * between equal timestamps, so pages never overlap or skip a project.
+ */
+export async function listProjects(
+  db: Database,
+  page?: { limit: number; offset: number },
+): Promise<ProjectSummary[]> {
+  const query = db.select().from(projects).orderBy(desc(projects.createdAt), desc(projects.id));
+  const rows = page === undefined ? await query : await query.limit(page.limit).offset(page.offset);
   const versions = await summariseVersions(
     db,
     rows.map((row) => row.id),
@@ -43,6 +50,11 @@ export async function listProjects(db: Database): Promise<ProjectSummary[]> {
     }
   }
   return rows.map((row) => toSummary(row, versionsOf.get(row.id) ?? []));
+}
+
+export async function countProjects(db: Database): Promise<number> {
+  const [row] = await db.select({ value: count() }).from(projects);
+  return row?.value ?? 0;
 }
 
 /** One project with all of its graph versions, or `null` if it does not exist. */

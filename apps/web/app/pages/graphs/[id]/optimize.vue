@@ -11,8 +11,8 @@ import {
   type SimulationAnalysis,
 } from '@graphforge/shared';
 
-/** Worker counts shown on the scaling chart. */
-const SCALING_LIMIT = 16;
+/** Ranges offered for the scaling chart (1 to N workers). */
+const SCALING_RANGES = [8, 16, 32, MAX_WORKERS];
 const LIST_LIMIT = 60;
 
 const route = useRoute();
@@ -80,20 +80,39 @@ async function simulate() {
 // than one simulation (48 schedules instead of 4).
 const scaling = ref<ScalingAnalysis | null>(null);
 const scalingError = ref<string | null>(null);
+const scalingLimit = ref(16);
+/** The range the shown chart was computed for (the selection may be newer). */
+const scalingShown = ref(16);
+const scalingBusy = ref(false);
+let scalingRequest = 0;
 
 async function loadScaling() {
   const id = graphId.value;
-  scaling.value = null;
+  const upTo = scalingLimit.value;
+  const current = ++scalingRequest;
+  // The previous chart stays visible until the new one arrives.
+  scalingBusy.value = true;
   scalingError.value = null;
   try {
-    const result = await api.post<ScalingAnalysis>(`/api/graphs/${id}/scaling`, {
-      upTo: SCALING_LIMIT,
-    });
-    if (id === graphId.value) scaling.value = result;
+    const result = await api.post<ScalingAnalysis>(`/api/graphs/${id}/scaling`, { upTo });
+    if (current !== scalingRequest || id !== graphId.value) return;
+    scaling.value = result;
+    scalingShown.value = upTo;
   } catch (cause) {
-    if (id === graphId.value) scalingError.value = describeError(cause);
+    if (current !== scalingRequest || id !== graphId.value) return;
+    scaling.value = null;
+    scalingError.value = describeError(cause);
+  } finally {
+    if (current === scalingRequest) scalingBusy.value = false;
   }
 }
+
+watch(scalingLimit, () => {
+  if (canSchedule.value) void loadScaling();
+});
+watch(graphId, () => {
+  scaling.value = null;
+});
 
 // Zero-slack tasks, marked on the timeline. They do not depend on the worker count.
 const criticalTasks = ref<string[]>([]);
@@ -525,8 +544,23 @@ const inputClass =
             v-if="scaling && scalingSeries.length > 0"
             class="mt-6"
             title="Makespan by number of workers"
-            :description="`1 to ${SCALING_LIMIT} workers. Adding workers stops helping once the critical path is reached.`"
+            :description="`1 to ${scalingShown} workers. Adding workers stops helping once the critical path is reached.`"
           >
+            <template #actions>
+              <label class="inline-flex items-center gap-2 text-xs text-ink-muted">
+                <span>Up to</span>
+                <select
+                  v-model.number="scalingLimit"
+                  aria-label="Largest worker count on the chart"
+                  class="h-8 rounded-md border border-line-strong bg-raised px-2 text-xs"
+                >
+                  <option v-for="range in SCALING_RANGES" :key="range" :value="range">
+                    {{ range }} workers
+                  </option>
+                </select>
+                <span v-if="scalingBusy" class="text-ink-faint" aria-live="polite">updating…</span>
+              </label>
+            </template>
             <ClientOnly>
               <ScalingChart
                 :series="scalingSeries"
@@ -550,7 +584,7 @@ const inputClass =
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="count in SCALING_LIMIT" :key="count" class="border-t border-line">
+                    <tr v-for="count in scalingShown" :key="count" class="border-t border-line">
                       <td class="py-1 pr-4">{{ count }}</td>
                       <td
                         v-for="series in scalingSeries"
@@ -575,7 +609,7 @@ const inputClass =
             {{ scalingError }}
           </UiNotice>
           <p v-else-if="!scaling" class="mt-6 text-sm text-ink-muted" aria-live="polite">
-            Calculating makespan for 1 to {{ SCALING_LIMIT }} workers…
+            Calculating makespan for 1 to {{ scalingLimit }} workers…
           </p>
 
           <!-- Incremental rebuild -->

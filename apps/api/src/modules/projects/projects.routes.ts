@@ -2,6 +2,7 @@ import {
   createProjectSchema,
   graphInputSchema,
   idParamSchema,
+  projectListQuerySchema,
   updateProjectSchema,
 } from '@graphforge/shared';
 import type { FastifyInstance } from 'fastify';
@@ -11,6 +12,7 @@ import { ok, parseInput } from '../../http';
 import { analyseValidation } from '../analysis/analysis.service';
 import { createGraphVersion } from '../graphs/graphs.repository';
 import {
+  countProjects,
   createProject,
   deleteProject,
   getProject,
@@ -27,7 +29,13 @@ export async function projectRoutes(app: FastifyInstance, options: { db: Databas
     return reply.status(201).send(ok(project));
   });
 
-  app.get('/api/projects', async () => ok(await listProjects(db)));
+  // One page of projects, newest first; the total is in the X-Total-Count header.
+  app.get('/api/projects', async (request, reply) => {
+    const page = parseInput(projectListQuerySchema, request.query);
+    const [list, total] = await Promise.all([listProjects(db, page), countProjects(db)]);
+    reply.header('x-total-count', String(total));
+    return ok(list);
+  });
 
   app.get('/api/projects/:id', async (request) => {
     const { id } = parseInput(idParamSchema, request.params);

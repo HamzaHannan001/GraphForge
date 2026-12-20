@@ -49,6 +49,15 @@ test('strategies are compared for the chosen number of workers', async ({ page }
     // The chart covers every worker count, so changing the count must not recompute it.
     expect(scalingRequests).toBe(1);
   });
+
+  await test.step('the chart range can be widened to 32 workers', async () => {
+    await page.getByLabel('Largest worker count on the chart').selectOption('32');
+    await expect(page.getByText('1 to 32 workers.')).toBeVisible();
+    expect(scalingRequests).toBe(2);
+    await page.getByText('Show as a table').click();
+    const rows = page.locator('details table tbody tr');
+    await expect(rows).toHaveCount(32);
+  });
 });
 
 test('the timeline marks critical tasks and finds a task by name', async ({ page }) => {

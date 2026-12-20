@@ -5,11 +5,39 @@ useHead({ title: 'Projects · GraphForge' });
 
 const api = useApi();
 
-const { data, error, status, refresh } = useAsyncData(
-  'projects',
-  () => api.get<ProjectSummary[]>('/api/projects'),
-  { server: false, lazy: true },
-);
+/** Projects per request; "Load more" asks for the next page. */
+const PAGE_SIZE = 50;
+const pageOf = (offset: number) =>
+  api.get<ProjectSummary[]>(`/api/projects?limit=${PAGE_SIZE}&offset=${offset}`);
+
+const { data, error, status, refresh } = useAsyncData('projects', () => pageOf(0), {
+  server: false,
+  lazy: true,
+});
+
+// A full page means there may be more.
+const lastPageFull = ref(true);
+watch(data, (list) => {
+  if (list) lastPageFull.value = list.length % PAGE_SIZE === 0 && list.length > 0;
+});
+const loadingMore = ref(false);
+const loadMoreError = ref<string | null>(null);
+
+async function loadMore() {
+  if (!data.value) return;
+  loadingMore.value = true;
+  loadMoreError.value = null;
+  try {
+    const next = await pageOf(data.value.length);
+    const known = new Set(data.value.map((project) => project.id));
+    data.value = [...data.value, ...next.filter((project) => !known.has(project.id))];
+    lastPageFull.value = next.length === PAGE_SIZE;
+  } catch (cause) {
+    loadMoreError.value = describeError(cause);
+  } finally {
+    loadingMore.value = false;
+  }
+}
 
 const loading = computed(() => status.value === 'idle' || status.value === 'pending');
 
@@ -84,6 +112,12 @@ async function createProject() {
             </NuxtLink>
           </li>
         </ul>
+        <div v-if="data && data.length > 0 && lastPageFull" class="border-t border-line px-5 py-3">
+          <UiButton size="sm" :loading="loadingMore" @click="loadMore">Load more</UiButton>
+          <span v-if="loadMoreError" class="ml-3 text-xs text-bad" role="alert">
+            {{ loadMoreError }}
+          </span>
+        </div>
       </UiCard>
 
       <UiCard title="New project">

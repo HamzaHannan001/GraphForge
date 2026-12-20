@@ -1,3 +1,4 @@
+import compress from '@fastify/compress';
 import cors from '@fastify/cors';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiFailure } from '@graphforge/shared';
@@ -42,10 +43,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     bodyLimit: 10 * 1024 * 1024,
   });
 
+  // Analysis answers on large graphs are big JSON documents (a simulation of a
+  // 25,000-node graph is ~8.5 MB, every task of four schedules); compressed
+  // they shrink by roughly 90%. Small answers are left as they are.
+  await app.register(compress, { threshold: 4096, encodings: ['br', 'gzip', 'deflate'] });
+
   // PATCH and DELETE are not CORS-safelisted, so they must be allowed explicitly.
   await app.register(cors, {
     origin: options.corsOrigin,
     methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
+    exposedHeaders: ['x-total-count'],
   });
 
   // Every error leaves the API in the same JSON envelope.

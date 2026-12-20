@@ -34,6 +34,23 @@ export const updateProjectSchema = z
 
 export type UpdateProjectRequest = z.input<typeof updateProjectSchema>;
 
+/** Query of `GET /api/projects`: one page of projects, newest first. */
+export const projectListQuerySchema = z.object({
+  limit: z.coerce
+    .number()
+    .int('limit must be a whole number')
+    .min(1, 'limit must be at least 1')
+    .max(200, 'limit must be at most 200')
+    .default(50),
+  offset: z.coerce
+    .number()
+    .int('offset must be a whole number')
+    .min(0, 'offset must not be negative')
+    .default(0),
+});
+
+export type ProjectListQuery = z.input<typeof projectListQuerySchema>;
+
 /** Path parameter `:id` - projects and graph versions are identified by UUIDs. */
 export const idParamSchema = z.object({
   id: z.uuid('Id must be a valid UUID'),
