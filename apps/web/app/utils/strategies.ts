@@ -7,7 +7,8 @@ export interface StrategyMeta {
   /**
    * Chart colour. Each strategy keeps its colour in every chart, whichever
    * strategies are shown. The four values were checked as a set against the
-   * dark surface for colour-blind separation and contrast.
+   * dark surface for colour-blind separation and contrast. None is yellow:
+   * yellow means the critical path everywhere.
    */
   color: string;
 }
@@ -16,22 +17,22 @@ export const STRATEGY_META: Record<SchedulingStrategyId, StrategyMeta> = {
   sequential: {
     label: 'Sequential',
     rule: 'One worker, tasks in dependency order. The baseline.',
-    color: '#338ced',
+    color: '#a3abb0',
   },
   fifo: {
     label: 'FIFO',
     rule: 'The task that became ready first runs first.',
-    color: '#e76624',
+    color: '#4d9be6',
   },
   'critical-path-first': {
     label: 'Critical path first',
     rule: 'The task with the longest chain of work depending on it runs first.',
-    color: '#00a888',
+    color: '#2fb89a',
   },
   'longest-processing-time': {
     label: 'Longest task first',
     rule: 'The task with the largest duration runs first.',
-    color: '#d28e05',
+    color: '#ec7a45',
   },
 };
 
@@ -39,8 +40,10 @@ export const STRATEGY_META: Record<SchedulingStrategyId, StrategyMeta> = {
 export const CHART_INK = {
   text: '#b6b8b2',
   textStrong: '#f2f1ec',
-  grid: '#2c3134',
-  axis: '#41474b',
+  grid: '#2a2f33',
+  axis: '#4a5156',
+  /** Fill of an ordinary (non-critical) bar in a timeline. */
+  bar: '#3b4348',
   surface: '#1b1e20',
   raised: '#24282b',
   onFill: '#0d0f10',

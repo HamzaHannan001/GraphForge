@@ -5,7 +5,7 @@ import type { GraphShapeId } from '@graphforge/shared';
  * strategy colours, which were checked as a set against the dark surface for
  * colour-blind separation and contrast.
  */
-const SLOTS = ['#338ced', '#e76624', '#00a888', '#d28e05'] as const;
+const SLOTS = ['#a3abb0', '#4d9be6', '#2fb89a', '#ec7a45'] as const;
 
 export interface AlgorithmMeta {
   id: string;

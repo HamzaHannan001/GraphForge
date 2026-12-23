@@ -18,7 +18,7 @@ const props = defineProps<{
   makespan: number;
   color: string;
   label: string;
-  /** Ids of tasks with zero slack; they are outlined and underlined. */
+  /** Ids of tasks with zero slack; they are filled yellow and underlined. */
   critical?: readonly string[];
   /** Search text: matching tasks are emphasised, the others faded. Empty = no search. */
   query?: string;
@@ -127,31 +127,40 @@ const option = computed<EChartsCoreOption>(() => {
           // ECharts stores a column whose first value looks numeric as numbers,
           // which turned the id "007" into 7 and "build" into NaN.
           const id = props.tasks[params.dataIndex]?.id ?? '';
-          const fits = width >= id.length * 6.6 + 10;
+          const fits = width >= id.length * 7.2 + 14;
           const isCritical = criticalSet.value.has(id);
           const searching = needle.value !== '';
           const isMatch = matches(id);
           const opacity = searching && !isMatch ? 0.18 : 1;
           const top = from[1]! - barHeight / 2;
+          // Critical tasks are filled with the route colour; the rest stay a
+          // quiet neutral, so the chain that sets the finish reads at a glance.
+          const fill = isCritical ? CHART_INK.critical : CHART_INK.bar;
           return {
             type: 'group',
             children: [
               {
                 type: 'rect',
-                shape: { x: from[0]!, y: top, width, height: barHeight, r: Math.min(3, width / 2) },
+                shape: { x: from[0]!, y: top, width, height: barHeight, r: Math.min(4, width / 2) },
                 style: {
-                  fill: color,
+                  fill,
                   opacity,
-                  stroke:
-                    searching && isMatch
-                      ? CHART_INK.textStrong
-                      : isCritical
-                        ? CHART_INK.critical
-                        : undefined,
-                  lineWidth: searching && isMatch ? 2.5 : isCritical ? 1.5 : 0,
+                  stroke: searching && isMatch ? CHART_INK.textStrong : undefined,
+                  lineWidth: searching && isMatch ? 2.5 : 0,
                 },
-                emphasis: { style: { fill: color, stroke: CHART_INK.textStrong, lineWidth: 1.5 } },
+                emphasis: { style: { fill, stroke: CHART_INK.textStrong, lineWidth: 1.5 } },
               },
+              // The strategy's colour as a small tab, tying the bars to the legend.
+              ...(width >= 8
+                ? [
+                    {
+                      type: 'rect' as const,
+                      silent: true,
+                      shape: { x: from[0]!, y: top, width: 3, height: barHeight, r: [4, 0, 0, 4] },
+                      style: { fill: color, opacity },
+                    },
+                  ]
+                : []),
               // Critical tasks also carry a stripe under the bar, readable without colour.
               ...(isCritical
                 ? [
@@ -169,10 +178,11 @@ const option = computed<EChartsCoreOption>(() => {
                       type: 'text' as const,
                       silent: true,
                       style: {
-                        x: from[0]! + 5,
+                        x: from[0]! + 8,
                         y: from[1]!,
                         text: id,
-                        fill: CHART_INK.onFill,
+                        fill: isCritical ? CHART_INK.onFill : CHART_INK.textStrong,
+                        fontWeight: 600,
                         opacity,
                         fontSize: 12,
                         fontFamily: CHART_INK.font,

@@ -53,9 +53,12 @@ const emit = defineEmits<{
 // Cytoscape paints on a <canvas>, so it cannot read CSS variables.
 // These values mirror the design tokens in assets/css/main.css.
 const COLOR = {
-  node: '#24282b',
-  nodeBorder: '#41474b',
-  edge: '#4f565a',
+  node: '#262b2f',
+  nodeBorder: '#5b646a',
+  /** Light enough to read as a line on the near-black canvas, quieter than text. */
+  edge: '#8d969b',
+  /** Edges touching the node under the pointer. */
+  edgeNear: '#e4e6e1',
   ink: '#f2f1ec',
   inkMuted: '#b6b8b2',
   /** The critical route (--color-route). */
@@ -64,8 +67,8 @@ const COLOR = {
   info: '#4d9be6',
   selected: '#33393d',
   /** Fill of a node on the critical route: the route colour, barely there. */
-  routeFill: '#2a2618',
-  hoverBorder: '#6b7378',
+  routeFill: '#3a3214',
+  hoverBorder: '#c9ccc6',
 };
 
 /** Approximate width of one character of a 15px semibold Public Sans label. */
@@ -77,6 +80,8 @@ const nodeKey = (id: string) => `n:${id}`;
 const edgeKey = (edge: GraphEdgeInput) => `e:${JSON.stringify([edge.from, edge.to])}`;
 
 const container = ref<HTMLDivElement | null>(null);
+/** A cycle result is drawn in red; the legend names it while it is shown. */
+const showCycleKey = computed(() => props.highlight !== null && props.tone === 'bad');
 /** The legend explains the yellow route only while it is what is drawn. */
 const showRouteKey = computed(
   () => props.highlight === null && props.route !== null && props.route.nodes.length > 0,
@@ -153,7 +158,15 @@ function runLayout() {
   if (cy === null) return;
   const layered = props.arrangement === 'layered' ? layeredLayout() : null;
   if (props.arrangement === 'circle') {
-    cy.layout({ name: 'circle', padding: 24, animate: false }).run();
+    // The default ring is sized for the widest node and grows huge with long
+    // ids; sizing it from the total width keeps labels readable once fitted.
+    const total = props.graph.nodes.reduce(
+      (sum, node) =>
+        sum + Math.max(node.id.length, String(node.duration).length, 3) * CHAR_WIDTH + 24,
+      0,
+    );
+    const radius = Math.max(80, (total / (2 * Math.PI)) * 1.2);
+    cy.layout({ name: 'circle', radius, avoidOverlap: false, animate: false }).run();
   } else if (layered !== null) {
     cy.batch(() => {
       cy!.nodes().forEach((node) => {
@@ -169,11 +182,11 @@ function runLayout() {
       animate: false,
     }).run();
   }
-  cy.fit(undefined, 24);
+  cy.fit(undefined, 48);
 }
 
 function fit() {
-  cy?.fit(undefined, 24);
+  cy?.fit(undefined, 48);
 }
 
 /**
@@ -262,7 +275,7 @@ onMounted(async () => {
             height: 40,
             padding: '12px',
             'background-color': COLOR.node,
-            'border-width': 1,
+            'border-width': 1.5,
             'border-color': COLOR.nodeBorder,
             label: 'data(label)',
             color: COLOR.ink,
@@ -275,22 +288,31 @@ onMounted(async () => {
             'text-halign': 'center',
             // Below this the labels are unreadable anyway; hiding them keeps the
             // shape of the graph clear until the viewer zooms in.
-            'min-zoomed-font-size': 9,
+            'min-zoomed-font-size': 7,
           },
         },
         {
           selector: 'edge',
           style: {
-            width: 1.5,
+            width: 1.75,
             'line-color': COLOR.edge,
             'target-arrow-color': COLOR.edge,
             'target-arrow-shape': 'triangle',
-            'arrow-scale': 0.8,
+            'arrow-scale': 1.15,
             'curve-style': 'bezier',
           },
         },
-        { selector: '.dim', style: { opacity: 0.25 } },
-        { selector: 'node.hover', style: { 'border-color': COLOR.hoverBorder } },
+        { selector: '.dim', style: { opacity: 0.4 } },
+        { selector: 'node.hover', style: { 'border-color': COLOR.hoverBorder, 'border-width': 2 } },
+        {
+          selector: 'edge.near',
+          style: {
+            width: 2.75,
+            'line-color': COLOR.edgeNear,
+            'target-arrow-color': COLOR.edgeNear,
+            'z-index': 10,
+          },
+        },
         {
           selector: 'node.route',
           style: {
@@ -301,7 +323,12 @@ onMounted(async () => {
         },
         {
           selector: 'edge.route',
-          style: { width: 2.5, 'line-color': COLOR.accent, 'target-arrow-color': COLOR.accent },
+          style: {
+            width: 3,
+            'line-color': COLOR.accent,
+            'target-arrow-color': COLOR.accent,
+            'z-index': 5,
+          },
         },
         {
           selector: 'node.cur',
@@ -346,12 +373,16 @@ onMounted(async () => {
     });
 
     // Hover feedback: a lighter outline and a pointer, so nodes read as clickable.
+    // Hovering a node also lights up its arrows, so its prerequisites and
+    // dependants can be read without clicking.
     cy.on('mouseover', 'node', (event) => {
       event.target.addClass('hover');
+      event.target.connectedEdges().addClass('near');
       if (container.value) container.value.style.cursor = 'pointer';
     });
     cy.on('mouseout', 'node', (event) => {
       event.target.removeClass('hover');
+      event.target.connectedEdges().removeClass('near');
       if (container.value) container.value.style.cursor = '';
     });
     cy.on('tap', (event) => {
@@ -402,7 +433,7 @@ watch(
 
 <template>
   <div
-    class="graph-canvas relative h-[38rem] overflow-hidden rounded-lg border border-line bg-surface"
+    class="graph-canvas relative h-[38rem] overflow-hidden rounded-xl border border-line bg-[#101314]"
   >
     <!-- Sized with h-full, not absolute positioning: Cytoscape sets `position: relative` on its container. -->
     <div ref="container" class="h-full w-full" role="img" aria-label="Dependency graph" />
@@ -415,17 +446,39 @@ watch(
         Re-arrange
       </UiButton>
     </div>
-    <p
-      v-if="showRouteKey"
-      class="pointer-events-none absolute top-3 left-3 flex items-center gap-2 rounded-md bg-signage/85 px-2.5 py-1 text-xs text-ink-muted"
+    <!-- How to read the picture: shapes and colours explained in place. -->
+    <ul
+      class="pointer-events-none absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-line bg-signage/90 px-3 py-1.5 text-xs text-ink-muted"
+      aria-label="Legend"
     >
-      <span class="h-0.5 w-5 rounded-full bg-route" aria-hidden="true" />
-      Critical path: the longest chain, which sets the finish time
-    </p>
+      <li class="flex items-center gap-2">
+        <span
+          class="grid h-5 min-w-9 place-items-center rounded-md border border-[#5b646a] bg-[#262b2f] px-1 text-[0.625rem] leading-none font-semibold text-ink"
+          aria-hidden="true"
+          >A 3</span
+        >
+        task and its duration
+      </li>
+      <li class="flex items-center gap-2">
+        <svg width="26" height="8" viewBox="0 0 26 8" aria-hidden="true">
+          <path d="M0 4h19" stroke="#8d969b" stroke-width="1.75" />
+          <path d="M18 0l8 4-8 4z" fill="#8d969b" />
+        </svg>
+        must finish before
+      </li>
+      <li v-if="showRouteKey" class="flex items-center gap-2">
+        <span class="h-[3px] w-6 rounded-full bg-route" aria-hidden="true" />
+        critical path (sets the finish time)
+      </li>
+      <li v-if="showCycleKey" class="flex items-center gap-2">
+        <span class="h-[3px] w-6 rounded-full bg-bad" aria-hidden="true" />
+        circular dependency
+      </li>
+    </ul>
     <p
-      class="pointer-events-none absolute bottom-3 left-3 rounded-md bg-signage/85 px-2.5 py-1 text-xs text-ink-faint"
+      class="pointer-events-none absolute top-3 left-3 rounded-md bg-signage/85 px-2.5 py-1 text-xs text-ink-faint"
     >
-      Scroll to zoom · drag to pan · click a node or edge to select it
+      Hover a task to trace its arrows · scroll to zoom · drag to pan
     </p>
   </div>
 </template>
@@ -433,7 +486,7 @@ watch(
 <style scoped>
 /* A faint dot grid gives the canvas a sense of space without competing with the graph. */
 .graph-canvas {
-  background-image: radial-gradient(circle, var(--color-line) 1px, transparent 1.2px);
+  background-image: radial-gradient(circle, #23282b 1px, transparent 1.2px);
   background-size: 22px 22px;
 }
 </style>

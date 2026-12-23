@@ -488,8 +488,8 @@ const inputClass =
                 >
                   <span v-if="criticalOnTimeline > 0" class="inline-flex items-center gap-2">
                     <span class="inline-block h-[3px] w-5 rounded bg-route" aria-hidden="true" />
-                    Underlined, outlined bars: {{ formatCount(criticalOnTimeline) }} critical
-                    task(s), no slack. Delaying any of them delays the build.
+                    Yellow bars: {{ formatCount(criticalOnTimeline) }} critical task(s), no slack.
+                    Delaying any of them delays the build.
                   </span>
                   <label class="ml-auto inline-flex items-center gap-2">
                     <span>Find task</span>

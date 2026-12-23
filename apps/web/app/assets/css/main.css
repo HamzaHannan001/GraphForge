@@ -40,12 +40,12 @@
   /* Signage black: navigation rail and page header bands. */
   --color-signage: #0d0f10;
   /* Ground, panels and raised controls, from the page upwards. */
-  --color-canvas: #151819;
+  --color-canvas: #131618;
   --color-surface: #1b1e20;
   --color-raised: #24282b;
 
   /* Seams between panels. */
-  --color-line: #2c3134;
+  --color-line: #2d3337;
   --color-line-strong: #41474b;
 
   /* Text: off-white sign ink and two quieter steps (all AA on the ground). */
