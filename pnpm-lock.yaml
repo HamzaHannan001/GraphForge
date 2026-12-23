@@ -264,6 +264,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@graphforge/api':
+        specifier: workspace:*
+        version: link:../api
       '@graphforge/shared':
         specifier: workspace:*
         version: link:../../packages/shared

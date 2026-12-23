@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
@@ -13,7 +13,9 @@ import * as schema from './schema';
 export type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** Folder containing the generated SQL migrations. */
-export const MIGRATIONS_FOLDER = resolve(import.meta.dirname, '../../drizzle');
+// From import.meta.url rather than import.meta.dirname, which is undefined once
+// a bundler (the Nuxt server on Vercel) inlines this module.
+export const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../drizzle', import.meta.url));
 
 export interface DatabaseConnection {
   db: Database;

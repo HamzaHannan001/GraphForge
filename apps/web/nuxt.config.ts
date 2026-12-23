@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineNuxtConfig({
@@ -21,9 +22,21 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     public: {
-      // Overridden at runtime by NUXT_PUBLIC_API_BASE.
-      apiBase: 'http://localhost:4000',
+      // Overridden at runtime by NUXT_PUBLIC_API_BASE. On Vercel the API is
+      // served by this app itself (server/api/[...path].ts), so the browser
+      // calls it on the same origin.
+      apiBase: process.env.VERCEL ? '' : 'http://localhost:4000',
     },
+  },
+
+  nitro: {
+    // The published benchmark report, bundled so the deployed API can serve it.
+    serverAssets: [
+      {
+        baseName: 'benchmarks',
+        dir: fileURLToPath(new URL('../../benchmarks/results', import.meta.url)),
+      },
+    ],
   },
 
   app: {

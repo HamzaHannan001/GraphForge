@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildGraph, topologicalSortKahn, type GraphData } from '@graphforge/algorithms';
 import {
   BENCHMARK_CASES,
@@ -16,9 +16,8 @@ import {
 import { AppError } from '../../errors';
 
 /** The file `pnpm benchmark` writes, relative to this source file. */
-export const DEFAULT_RESULTS_PATH = resolve(
-  import.meta.dirname,
-  '../../../../../benchmarks/results/benchmark-results.json',
+export const DEFAULT_RESULTS_PATH = fileURLToPath(
+  new URL('../../../../../benchmarks/results/benchmark-results.json', import.meta.url),
 );
 
 /**

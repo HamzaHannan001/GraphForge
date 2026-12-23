@@ -28,7 +28,11 @@ export function describeError(error: unknown): string {
  * with data or one kind of error.
  */
 export function useApi() {
-  const baseURL = useRuntimeConfig().public.apiBase;
+  const configured = useRuntimeConfig().public.apiBase;
+  // An empty base means the API shares this app's origin (the Vercel
+  // deployment). Server-side rendering has no "current page" to resolve a
+  // relative URL against, so it uses the incoming request's origin.
+  const baseURL = configured || (import.meta.server ? useRequestURL().origin : '');
 
   type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 

@@ -155,8 +155,25 @@ request (`.github/workflows/ci.yml`).
 
 ## Deployment
 
-GraphForge is not deployed to a public host yet, and there is no deployment workflow. To run it
-in production mode on any machine with Node.js and PostgreSQL:
+### Vercel
+
+One Vercel project serves both the interface and the API: the Nuxt server mounts the Fastify app
+at `/api/**` (`apps/web/server/api/[...path].ts`), so the browser calls the API on the same
+origin. The settings are in `apps/web/vercel.json`.
+
+1. Create a PostgreSQL database reachable from Vercel (for example Neon, or Postgres from the
+   Vercel Marketplace) and copy its connection string. Prefer the pooled one.
+2. Apply the migrations from your machine once: `DATABASE_URL=<connection string> pnpm db:migrate`.
+3. In Vercel, import the repository and set **Root Directory** to `apps/web`. Leave the build
+   settings as `vercel.json` sets them.
+4. Add the environment variable `DATABASE_URL` (Production and Preview), then deploy.
+
+Analyses run inline in the function (there is no worker pool on serverless), so very large graphs
+are limited by the function's time and memory.
+
+### Any Node.js host
+
+To run it in production mode on any machine with Node.js and PostgreSQL:
 
 ```bash
 # API
