@@ -21,6 +21,24 @@ const loading = computed(() => status.value === 'idle' || status.value === 'pend
       <template #actions>
         <UiButton variant="primary" to="/projects">Open projects</UiButton>
       </template>
+      <template v-if="data" #figures>
+        <span :title="`${formatCount(data.graphVersionCount)} graph versions stored`">
+          <b class="text-ink">{{ formatCount(data.projectCount) }}</b>
+          {{ data.projectCount === 1 ? 'project' : 'projects' }}
+        </span>
+        <span title="Tasks in the current graph of every project">
+          <b class="text-ink">{{ formatCount(data.totalNodes) }}</b> nodes
+        </span>
+        <span title="Dependencies between those tasks">
+          <b class="text-ink">{{ formatCount(data.totalEdges) }}</b> edges
+        </span>
+        <span title="Longest dependency chain, averaged over acyclic graphs">
+          Average depth
+          <b class="text-ink">{{
+            data.averageGraphDepth !== null ? formatDecimal(data.averageGraphDepth) : '–'
+          }}</b>
+        </span>
+      </template>
     </PageHeader>
 
     <UiNotice v-if="error" tone="bad" title="Could not load the dashboard">
@@ -29,48 +47,44 @@ const loading = computed(() => status.value === 'idle' || status.value === 'pend
     </UiNotice>
 
     <template v-else>
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" :aria-busy="loading">
-        <UiStat
-          label="Projects"
-          :value="data ? formatCount(data.projectCount) : null"
-          :hint="data ? `${formatCount(data.graphVersionCount)} graph versions stored` : undefined"
-        />
-        <UiStat
-          label="Nodes"
-          :value="data ? formatCount(data.totalNodes) : null"
-          hint="In the current graph of every project"
-        />
-        <UiStat
-          label="Edges"
-          :value="data ? formatCount(data.totalEdges) : null"
-          hint="Dependencies between those nodes"
-        />
-        <UiStat
-          label="Projects with cycles"
-          :value="data ? formatCount(data.projectsWithCycles) : null"
-          :tone="data && data.projectsWithCycles > 0 ? 'bad' : 'ok'"
-          :hint="
-            data
-              ? `${formatCount(data.cyclicComponentCount)} circular dependency groups`
-              : undefined
-          "
-        />
-        <UiStat
-          label="Average graph depth"
-          :value="
-            data && data.averageGraphDepth !== null ? formatDecimal(data.averageGraphDepth) : null
-          "
-          hint="Longest dependency chain, averaged over acyclic graphs"
-        />
-      </div>
+      <!-- One figure leads: whether every stored graph can be scheduled. -->
+      <section
+        class="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-line pb-8"
+        aria-label="Schedulability"
+        :aria-busy="loading"
+      >
+        <p
+          class="tabular text-6xl leading-none font-bold"
+          :class="data ? (data.projectsWithCycles > 0 ? 'text-bad' : 'text-ok') : 'text-ink-faint'"
+        >
+          {{ data ? formatCount(data.projectsWithCycles) : '–' }}
+        </p>
+        <div class="max-w-xl">
+          <p class="text-lg font-semibold text-ink">
+            {{ data && data.projectsWithCycles === 1 ? 'Project' : 'Projects' }} with circular
+            dependencies
+          </p>
+          <p class="mt-0.5 text-sm text-ink-muted">
+            <template v-if="!data">Checking every stored graph…</template>
+            <template v-else-if="data.projectsWithCycles === 0">
+              Every project's current graph can be scheduled.
+            </template>
+            <template v-else>
+              {{ formatCount(data.cyclicComponentCount) }} circular dependency
+              {{ data.cyclicComponentCount === 1 ? 'group blocks' : 'groups block' }} scheduling.
+              Open the project and run “Find cycles” to see where.
+            </template>
+          </p>
+        </div>
+      </section>
 
       <UiCard
         class="mt-6"
         title="Recent graph versions"
-        description="The latest graphs imported or saved, across all projects."
+        description="The latest graphs imported or saved, across all projects, newest first."
         flush
       >
-        <p v-if="loading" class="px-5 py-6 text-sm text-ink-muted">Loading…</p>
+        <p v-if="loading" class="px-5 py-6 text-sm text-ink-muted" role="status">Loading…</p>
         <div v-else-if="data && data.recentVersions.length === 0" class="px-5 py-8 text-center">
           <p class="text-sm text-ink-muted">No graphs yet.</p>
           <p class="mt-1 text-xs text-ink-faint">
@@ -80,9 +94,9 @@ const loading = computed(() => status.value === 'idle' || status.value === 'pend
             Create a project
           </UiButton>
         </div>
-        <div v-else-if="data" class="overflow-x-auto">
+        <div v-else-if="data" class="relative overflow-x-auto">
           <table class="w-full text-left text-sm">
-            <thead class="text-xs text-ink-faint">
+            <thead class="text-xs text-ink-muted">
               <tr class="border-b border-line">
                 <th class="px-5 py-2.5 font-medium">Project</th>
                 <th class="px-5 py-2.5 font-medium">Version</th>
@@ -101,7 +115,7 @@ const loading = computed(() => status.value === 'idle' || status.value === 'pend
                 <td class="px-5 py-3">
                   <NuxtLink
                     :to="`/projects/${version.projectId}`"
-                    class="font-medium hover:text-accent"
+                    class="font-semibold underline-offset-4 hover:underline"
                   >
                     {{ version.projectName }}
                   </NuxtLink>

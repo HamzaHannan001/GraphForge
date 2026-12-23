@@ -16,6 +16,12 @@ const props = defineProps<{
 const element = ref<HTMLDivElement | null>(null);
 const failed = ref<string | null>(null);
 let chart: EChartsType | null = null;
+
+/** Every chart speaks the interface's typeface unless an option says otherwise. */
+function withFont(option: EChartsCoreOption): EChartsCoreOption {
+  const textStyle = (option.textStyle ?? {}) as Record<string, unknown>;
+  return { ...option, textStyle: { fontFamily: CHART_INK.font, ...textStyle } };
+}
 let observer: ResizeObserver | null = null;
 
 onMounted(async () => {
@@ -39,7 +45,7 @@ onMounted(async () => {
     ]);
     if (element.value === null) return;
     chart = core.init(element.value);
-    chart.setOption(props.option, true);
+    chart.setOption(withFont(props.option), true);
     observer = new ResizeObserver(() => chart?.resize());
     observer.observe(element.value);
   } catch (cause) {
@@ -55,7 +61,7 @@ onBeforeUnmount(() => {
 
 watch(
   () => props.option,
-  (option) => chart?.setOption(option, true),
+  (option) => chart?.setOption(withFont(option), true),
 );
 watch(
   () => props.height,

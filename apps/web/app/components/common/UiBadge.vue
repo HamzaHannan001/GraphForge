@@ -4,24 +4,25 @@ const props = withDefaults(
   { tone: 'neutral' },
 );
 
-const toneClass = computed(
+/** A small solid dot carries the colour, like a route bullet; the words stay ink. */
+const dotClass = computed(
   () =>
     ({
-      neutral: 'border-line-strong text-ink-muted',
-      ok: 'border-ok/40 text-ok',
-      warn: 'border-warn/40 text-warn',
-      bad: 'border-bad/40 text-bad',
-      info: 'border-info/40 text-info',
-      accent: 'border-accent/40 text-accent',
+      neutral: 'bg-ink-faint',
+      ok: 'bg-ok',
+      warn: 'bg-warn',
+      bad: 'bg-bad',
+      info: 'bg-info',
+      accent: 'bg-route',
     })[props.tone],
 );
 </script>
 
 <template>
   <span
-    class="inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[11px] leading-4"
-    :class="toneClass"
+    class="inline-flex h-7 items-center gap-2 rounded-full border border-line-strong bg-signage px-3 text-xs font-medium whitespace-nowrap text-ink"
   >
+    <span class="size-2 rounded-full" :class="dotClass" aria-hidden="true" />
     <slot />
   </span>
 </template>

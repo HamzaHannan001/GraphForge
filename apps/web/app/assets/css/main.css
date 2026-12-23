@@ -4,59 +4,147 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens. Every colour used in the interface comes from this list, so
- * the palette can be changed in one place. Each token becomes a Tailwind
- * utility: `bg-surface`, `text-ink-muted`, `border-line`, ...
+ * Public Sans (SIL Open Font License, see /fonts/OFL.txt), self-hosted.
+ * One variable file per subset serves every weight.
+ */
+@font-face {
+  font-family: 'Public Sans';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/public-sans-latin-ext.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Public Sans';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/public-sans-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * Design tokens: night transit signage. Black signage bands carry white type;
+ * a warm graphite ground holds the work; line colours appear only where they
+ * mean something (the critical route, a strategy, a state). Every colour in
+ * the interface comes from this list and becomes a Tailwind utility
+ * (`bg-surface`, `text-ink-muted`, `border-line`, ...).
  */
 @theme {
-  /* Surfaces, from the page background upwards. */
-  --color-canvas: #0a0c0f;
-  --color-surface: #11141a;
-  --color-raised: #171b22;
+  /* Signage black: navigation rail and page header bands. */
+  --color-signage: #0d0f10;
+  /* Ground, panels and raised controls, from the page upwards. */
+  --color-canvas: #151819;
+  --color-surface: #1b1e20;
+  --color-raised: #24282b;
 
-  /* Borders. */
-  --color-line: #232832;
-  --color-line-strong: #343b48;
+  /* Seams between panels. */
+  --color-line: #2c3134;
+  --color-line-strong: #41474b;
 
-  /* Text. */
-  --color-ink: #e7e9ee;
-  --color-ink-muted: #939bab;
-  --color-ink-faint: #626b7a;
+  /* Text: off-white sign ink and two quieter steps (all AA on the ground). */
+  --color-ink: #f2f1ec;
+  --color-ink-muted: #b6b8b2;
+  --color-ink-faint: #8b8f8a;
 
-  /* One accent, used sparingly for primary actions and the current selection. */
-  --color-accent: #f08a3c;
-  --color-accent-strong: #f7a25f;
-  --color-accent-ink: #1b0f04;
+  /* The primary action is set like a sign: off-white plate, black letters. */
+  --color-accent: #f2f1ec;
+  --color-accent-strong: #ffffff;
+  --color-accent-ink: #0d0f10;
+
+  /* The critical route: the line every page draws in yellow. */
+  --color-route: #f2c230;
 
   /* Meaning-carrying colours. */
-  --color-ok: #3ecf8e;
-  --color-warn: #e5b454;
-  --color-bad: #f26d6d;
-  --color-info: #5aa9f0;
+  --color-ok: #3cbf7a;
+  --color-warn: #f0883e;
+  --color-bad: #f0524a;
+  --color-info: #4d9be6;
 
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Public Sans', ui-sans-serif, system-ui, 'Segoe UI', Roboto, Arial, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
+
+  /*
+   * Type scale, one step larger than Tailwind's default so labels stay
+   * readable on a projector from the back of a room.
+   */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.4rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.55rem;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
 html {
   color-scheme: dark;
   background-color: var(--color-canvas);
+  scrollbar-color: var(--color-line-strong) var(--color-canvas);
 }
 
 body {
   font-family: var(--font-sans);
   color: var(--color-ink);
+  caret-color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-info) 45%, transparent);
+  color: var(--color-ink);
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+a {
+  text-underline-offset: 3px;
 }
 
 /* A visible focus ring for keyboard users on every interactive element. */
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-ink);
   outline-offset: 2px;
 }
 
-/* Numbers in tables and stats line up when digits have equal width. */
+/* Numbers in tables and figures line up when digits have equal width. */
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Form fields share one look on every page. */
+input:not([type='checkbox']):not([type='radio']):not([type='file']),
+select,
+textarea {
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-ink-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
 }

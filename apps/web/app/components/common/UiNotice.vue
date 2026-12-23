@@ -7,27 +7,30 @@ const props = withDefaults(
 const toneClass = computed(
   () =>
     ({
-      bad: 'border-bad/40 bg-bad/5',
-      warn: 'border-warn/40 bg-warn/5',
-      info: 'border-info/40 bg-info/5',
-      ok: 'border-ok/40 bg-ok/5',
+      bad: 'border-bad/55 bg-bad/8',
+      warn: 'border-warn/55 bg-warn/8',
+      info: 'border-info/50 bg-info/8',
+      ok: 'border-ok/50 bg-ok/8',
     })[props.tone],
 );
 
-const titleClass = computed(
+const iconClass = computed(
   () => ({ bad: 'text-bad', warn: 'text-warn', info: 'text-info', ok: 'text-ok' })[props.tone],
 );
 </script>
 
 <template>
   <div
-    class="rounded-md border px-4 py-3 text-sm"
+    class="flex gap-3 rounded-md border px-4 py-3 text-sm"
     :class="toneClass"
     :role="tone === 'bad' ? 'alert' : 'status'"
   >
-    <p v-if="title !== undefined" class="font-medium" :class="titleClass">{{ title }}</p>
-    <div class="text-ink-muted" :class="{ 'mt-1': title !== undefined }">
-      <slot />
+    <UiIcon :name="tone" :size="18" class="mt-0.5" :class="iconClass" />
+    <div class="min-w-0 flex-1">
+      <p v-if="title !== undefined" class="font-semibold text-ink">{{ title }}</p>
+      <div class="text-ink-muted" :class="{ 'mt-1': title !== undefined }">
+        <slot />
+      </div>
     </div>
   </div>
 </template>

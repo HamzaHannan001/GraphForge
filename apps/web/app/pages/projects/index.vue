@@ -131,7 +131,7 @@ async function createProject() {
               maxlength="120"
               autocomplete="off"
               placeholder="e.g. Checkout service"
-              class="mt-1.5 h-9 w-full rounded-md border border-line-strong bg-canvas px-3 text-sm placeholder:text-ink-faint"
+              class="mt-1.5 h-10 w-full rounded-md border border-line-strong bg-canvas px-3 text-sm placeholder:text-ink-faint hover:border-ink-faint"
             />
           </div>
           <div>

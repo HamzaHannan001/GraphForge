@@ -81,7 +81,7 @@ const more = (shown: number, total: number) =>
 
 <template>
   <div>
-    <UiNotice v-if="error" tone="bad" title="Could not compare these versions">
+    <UiNotice v-if="error" class="mt-8" tone="bad" title="Could not compare these versions">
       <p>{{ describeError(error) }}</p>
       <div class="mt-3 flex gap-2">
         <UiButton size="sm" @click="refresh()">Try again</UiButton>
@@ -89,7 +89,7 @@ const more = (shown: number, total: number) =>
       </div>
     </UiNotice>
 
-    <p v-else-if="loading && !data" class="text-sm text-ink-muted">Comparing…</p>
+    <PageLoading v-else-if="loading && !data" label="Comparing…" />
 
     <template v-else-if="data">
       <PageHeader
@@ -97,12 +97,15 @@ const more = (shown: number, total: number) =>
         description="What changed between the two versions, and what that does to the build."
       >
         <template #breadcrumb>
-          <NuxtLink to="/projects" class="hover:text-ink">Projects</NuxtLink>
-          <span class="mx-1.5">/</span>
-          <NuxtLink :to="`/projects/${data.before.projectId}`" class="hover:text-ink">
+          <NuxtLink to="/projects" class="hover:text-ink hover:underline">Projects</NuxtLink>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <NuxtLink
+            :to="`/projects/${data.before.projectId}`"
+            class="hover:text-ink hover:underline"
+          >
             {{ data.before.projectName }}
           </NuxtLink>
-          <span class="mx-1.5">/</span>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
           <span>Compare</span>
         </template>
         <template #actions>
@@ -130,13 +133,13 @@ const more = (shown: number, total: number) =>
               min="1"
               :max="MAX_WORKERS"
               step="1"
-              class="h-8 w-20 rounded-md border border-line-strong bg-canvas px-2 text-sm"
+              class="h-10 w-20 rounded-md border border-line-strong bg-canvas px-2 text-sm hover:border-ink-faint"
               :aria-invalid="!workersValid"
             />
             <span v-if="loading" class="text-ink-faint" aria-live="polite">updating…</span>
           </label>
         </template>
-        <div class="overflow-x-auto">
+        <div class="relative overflow-x-auto">
           <table class="tabular w-full text-left text-sm" data-test="figures">
             <caption class="sr-only">
               Figures of both versions

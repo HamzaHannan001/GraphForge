@@ -178,7 +178,7 @@ async function importGraph() {
 
 <template>
   <div>
-    <UiNotice v-if="error" tone="bad" title="Could not load this project">
+    <UiNotice v-if="error" class="mt-8" tone="bad" title="Could not load this project">
       <p>{{ describeError(error) }}</p>
       <div class="mt-3 flex gap-2">
         <UiButton size="sm" @click="refresh()">Try again</UiButton>
@@ -186,18 +186,25 @@ async function importGraph() {
       </div>
     </UiNotice>
 
-    <p v-else-if="loading" class="text-sm text-ink-muted">Loading…</p>
+    <PageLoading v-else-if="loading" />
 
     <template v-else-if="data">
       <PageHeader :title="data.name" :description="data.description || undefined">
         <template #breadcrumb>
-          <NuxtLink to="/projects" class="hover:text-ink">Projects</NuxtLink>
-          <span class="mx-1.5">/</span>
-          <span>{{ data.name }}</span>
+          <NuxtLink to="/projects" class="hover:text-ink hover:underline">Projects</NuxtLink>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <span aria-current="page">{{ data.name }}</span>
         </template>
         <template #actions>
-          <UiButton variant="ghost" @click="openPanel('edit')">Edit</UiButton>
-          <UiButton variant="ghost" @click="openPanel('delete')">Delete</UiButton>
+          <!-- Delete sits apart from the everyday actions, so it is never hit by accident. -->
+          <UiButton class="mr-4" variant="danger" @click="openPanel('delete')">
+            <UiIcon name="trash" />
+            Delete
+          </UiButton>
+          <UiButton @click="openPanel('edit')">
+            <UiIcon name="pencil" />
+            Edit
+          </UiButton>
           <UiButton
             v-if="data.latestVersion"
             variant="primary"
@@ -218,7 +225,7 @@ async function importGraph() {
               type="text"
               maxlength="120"
               autocomplete="off"
-              class="mt-1.5 h-9 w-full rounded-md border border-line-strong bg-canvas px-3 text-sm"
+              class="mt-1.5 h-10 w-full rounded-md border border-line-strong bg-canvas px-3 text-sm hover:border-ink-faint"
             />
           </div>
           <div>
@@ -230,7 +237,7 @@ async function importGraph() {
               v-model="editForm.description"
               type="text"
               maxlength="2000"
-              class="mt-1.5 h-9 w-full rounded-md border border-line-strong bg-canvas px-3 text-sm"
+              class="mt-1.5 h-10 w-full rounded-md border border-line-strong bg-canvas px-3 text-sm hover:border-ink-faint"
             />
           </div>
           <p v-if="manageError" class="text-xs text-bad sm:col-span-2" role="alert">
@@ -275,7 +282,7 @@ async function importGraph() {
               class="flex items-center justify-between gap-4 border-b border-line px-5 py-3 last:border-b-0"
             >
               <div class="flex items-center gap-3">
-                <UiBadge :tone="version.id === data.latestVersion?.id ? 'accent' : 'neutral'">
+                <UiBadge :tone="version.id === data.latestVersion?.id ? 'ok' : 'neutral'">
                   v{{ version.version }}
                 </UiBadge>
                 <div>
@@ -283,7 +290,12 @@ async function importGraph() {
                     {{ formatCount(version.nodeCount) }} nodes ·
                     {{ formatCount(version.edgeCount) }} edges
                   </p>
-                  <p class="text-xs text-ink-faint">{{ formatDateTime(version.createdAt) }}</p>
+                  <p class="text-xs text-ink-faint">
+                    {{ formatDateTime(version.createdAt)
+                    }}<template v-if="version.id === data.latestVersion?.id">
+                      · current version</template
+                    >
+                  </p>
                 </div>
               </div>
               <UiButton size="sm" :to="`/graphs/${version.id}`">Open</UiButton>
@@ -302,7 +314,7 @@ async function importGraph() {
               From
               <select
                 v-model="compareBefore"
-                class="mt-1.5 block h-9 rounded-md border border-line-strong bg-raised px-2 text-sm"
+                class="mt-1.5 block h-10 rounded-md border border-line-strong bg-raised px-2 text-sm hover:border-ink-faint"
                 data-test="compare-before"
               >
                 <option v-for="version in data.versions" :key="version.id" :value="version.id">
@@ -314,7 +326,7 @@ async function importGraph() {
               To
               <select
                 v-model="compareAfter"
-                class="mt-1.5 block h-9 rounded-md border border-line-strong bg-raised px-2 text-sm"
+                class="mt-1.5 block h-10 rounded-md border border-line-strong bg-raised px-2 text-sm hover:border-ink-faint"
                 data-test="compare-after"
               >
                 <option v-for="version in data.versions" :key="version.id" :value="version.id">
@@ -332,7 +344,7 @@ async function importGraph() {
         >
           <div class="flex flex-wrap items-center gap-2">
             <label
-              class="inline-flex h-8 cursor-pointer items-center rounded-md border border-line-strong bg-raised px-3 text-xs font-medium hover:border-ink-faint"
+              class="inline-flex h-10 cursor-pointer items-center rounded-md border border-line-strong bg-raised px-3 text-sm font-medium hover:border-ink-faint"
             >
               Choose file…
               <input

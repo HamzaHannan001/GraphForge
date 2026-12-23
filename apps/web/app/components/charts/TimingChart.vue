@@ -47,12 +47,12 @@ const option = computed<EChartsCoreOption>(() => ({
     name: 'Graph size (nodes + edges)',
     nameLocation: 'middle',
     nameGap: 28,
-    nameTextStyle: { color: CHART_INK.text, fontSize: 11 },
+    nameTextStyle: { color: CHART_INK.text, fontSize: 12 },
     min: 0,
     axisLine: { lineStyle: { color: CHART_INK.axis } },
     axisLabel: {
       color: CHART_INK.text,
-      fontSize: 11,
+      fontSize: 12,
       formatter: (value: number) => formatCount(value),
     },
     splitLine: { show: false },
@@ -60,9 +60,9 @@ const option = computed<EChartsCoreOption>(() => ({
   yAxis: {
     type: 'value',
     name: props.valueLabel,
-    nameTextStyle: { color: CHART_INK.text, fontSize: 11, align: 'left' },
+    nameTextStyle: { color: CHART_INK.text, fontSize: 12, align: 'left' },
     min: 0,
-    axisLabel: { color: CHART_INK.text, fontSize: 11 },
+    axisLabel: { color: CHART_INK.text, fontSize: 12 },
     splitLine: { lineStyle: { color: CHART_INK.grid } },
   },
   series: props.series.map((entry) => ({

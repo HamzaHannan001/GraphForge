@@ -81,9 +81,9 @@ async function measure() {
 
 <template>
   <div>
-    <p v-if="loading" class="text-sm text-ink-muted" aria-live="polite">Loading graph…</p>
+    <PageLoading v-if="loading" label="Loading graph…" />
 
-    <UiNotice v-else-if="error" tone="bad" title="Could not load this graph">
+    <UiNotice v-else-if="error" class="mt-8" tone="bad" title="Could not load this graph">
       <p>{{ describeError(error) }}</p>
       <UiButton class="mt-3" size="sm" @click="refresh()">Try again</UiButton>
     </UiNotice>
@@ -94,7 +94,17 @@ async function measure() {
         :description="`Version ${version.version} · ${formatCount(version.graph.nodes.length)} nodes · ${formatCount(version.graph.edges.length)} edges`"
       >
         <template #breadcrumb>
-          <NuxtLink :to="`/graphs/${version.id}`" class="hover:text-ink">← Back to graph</NuxtLink>
+          <NuxtLink to="/projects" class="hover:text-ink hover:underline">Projects</NuxtLink>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <NuxtLink :to="`/projects/${version.projectId}`" class="hover:text-ink hover:underline">
+            {{ version.projectName }}
+          </NuxtLink>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <NuxtLink :to="`/graphs/${version.id}`" class="hover:text-ink hover:underline">
+            v{{ version.version }}
+          </NuxtLink>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <span aria-current="page">Benchmark</span>
         </template>
         <template #actions>
           <UiButton to="/benchmarks">Published benchmarks</UiButton>
@@ -110,7 +120,7 @@ async function measure() {
             Timed runs per algorithm
             <select
               v-model.number="runs"
-              class="mt-1 block h-9 rounded-md border border-line-strong bg-raised px-2 text-sm text-ink"
+              class="mt-1 block h-10 rounded-md border border-line-strong bg-raised px-2 text-sm text-ink hover:border-ink-faint"
               :disabled="measuring"
             >
               <option v-for="option in runOptions" :key="option" :value="option">

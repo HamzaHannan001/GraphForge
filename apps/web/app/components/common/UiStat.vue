@@ -12,7 +12,7 @@ defineProps<{
   <div class="rounded-lg border border-line bg-surface px-5 py-4">
     <p class="text-xs font-medium text-ink-muted">{{ label }}</p>
     <p
-      class="tabular mt-2 text-2xl font-semibold tracking-tight"
+      class="tabular mt-1.5 text-[1.75rem] leading-9 font-semibold tracking-tight"
       :class="{
         'text-bad': tone === 'bad' && value !== null,
         'text-ok': tone === 'ok' && value !== null,
@@ -21,6 +21,6 @@ defineProps<{
     >
       {{ value ?? '–' }}
     </p>
-    <p v-if="hint !== undefined" class="mt-1 text-xs text-ink-faint">{{ hint }}</p>
+    <p v-if="hint !== undefined" class="mt-0.5 text-xs text-ink-faint">{{ hint }}</p>
   </div>
 </template>

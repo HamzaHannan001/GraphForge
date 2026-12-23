@@ -286,17 +286,17 @@ const sharedSpan = computed(() =>
 );
 
 const inputClass =
-  'h-9 rounded-md border border-line-strong bg-canvas px-3 text-sm placeholder:text-ink-faint';
+  'h-10 rounded-md border border-line-strong bg-canvas px-3 text-sm placeholder:text-ink-faint hover:border-ink-faint';
 </script>
 
 <template>
   <div>
-    <UiNotice v-if="error" tone="bad" title="Could not load this graph">
+    <UiNotice v-if="error" class="mt-8" tone="bad" title="Could not load this graph">
       <p>{{ describeError(error) }}</p>
       <UiButton class="mt-3" size="sm" @click="refresh()">Try again</UiButton>
     </UiNotice>
 
-    <p v-else-if="loading" class="text-sm text-ink-muted">Loading…</p>
+    <PageLoading v-else-if="loading" />
 
     <template v-else-if="data">
       <PageHeader
@@ -304,9 +304,20 @@ const inputClass =
         :description="`Graph version ${data.version.version} · ${formatCount(data.statistics.nodeCount)} tasks. Try a different setup and see exactly what changes. The stored graph is not modified.`"
       >
         <template #breadcrumb>
-          <NuxtLink :to="`/graphs/${data.version.id}`" class="hover:text-ink">
-            ← v{{ data.version.version }}
+          <NuxtLink to="/projects" class="hover:text-ink hover:underline">Projects</NuxtLink>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <NuxtLink
+            :to="`/projects/${data.version.projectId}`"
+            class="hover:text-ink hover:underline"
+          >
+            {{ data.version.projectName }}
           </NuxtLink>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <NuxtLink :to="`/graphs/${data.version.id}`" class="hover:text-ink hover:underline">
+            v{{ data.version.version }}
+          </NuxtLink>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <span aria-current="page">What-if</span>
         </template>
         <template #actions>
           <UiButton :to="`/graphs/${data.version.id}/optimize`">Optimization Lab</UiButton>
@@ -520,7 +531,7 @@ const inputClass =
           </UiNotice>
 
           <UiCard class="mt-6" title="Before and after">
-            <div class="overflow-x-auto">
+            <div class="relative overflow-x-auto">
               <table class="w-full text-left text-sm" data-test="metrics-table">
                 <caption class="sr-only">
                   Schedule metrics of the baseline and the scenario
@@ -625,7 +636,7 @@ const inputClass =
             title="Tasks scheduled differently"
             description="Largest change in finish time first."
           >
-            <div class="overflow-x-auto">
+            <div class="relative overflow-x-auto">
               <table class="w-full text-left text-sm" data-test="differences-table">
                 <caption class="sr-only">
                   Tasks whose duration, time or worker differs between the two schedules

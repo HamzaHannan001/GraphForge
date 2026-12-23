@@ -14,6 +14,7 @@ export default tseslint.config(
       '**/coverage/**',
       'extra/**',
       'benchmarks/results/**',
+      '**/.impeccable/**',
     ],
   },
 

@@ -39,18 +39,18 @@ const option = computed<EChartsCoreOption>(() => {
       name: 'Workers',
       nameLocation: 'middle',
       nameGap: 26,
-      nameTextStyle: { color: CHART_INK.text, fontSize: 11 },
+      nameTextStyle: { color: CHART_INK.text, fontSize: 12 },
       data: Array.from({ length: pointCount }, (_, index) => String(index + 1)),
       boundaryGap: false,
       axisLine: { lineStyle: { color: CHART_INK.axis } },
-      axisLabel: { color: CHART_INK.text, fontSize: 11 },
+      axisLabel: { color: CHART_INK.text, fontSize: 12 },
     },
     yAxis: {
       type: 'value',
       name: 'Makespan',
-      nameTextStyle: { color: CHART_INK.text, fontSize: 11, align: 'right' },
+      nameTextStyle: { color: CHART_INK.text, fontSize: 12, align: 'right' },
       min: 0,
-      axisLabel: { color: CHART_INK.text, fontSize: 11 },
+      axisLabel: { color: CHART_INK.text, fontSize: 12 },
       splitLine: { lineStyle: { color: CHART_INK.grid } },
     },
     series: props.series.map((entry, index) => ({
@@ -71,12 +71,12 @@ const option = computed<EChartsCoreOption>(() => {
           ? {
               silent: true,
               symbol: 'none',
-              lineStyle: { color: CHART_INK.text, type: 'dashed', width: 1 },
+              lineStyle: { color: CHART_INK.critical, type: 'dashed', width: 1.5 },
               label: {
                 formatter: `Critical path ${formatDecimal(props.criticalPathLength)}`,
                 position: 'insideEndTop',
-                color: CHART_INK.text,
-                fontSize: 11,
+                color: CHART_INK.critical,
+                fontSize: 12,
               },
               data: [{ yAxis: props.criticalPathLength }],
             }

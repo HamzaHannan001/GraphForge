@@ -144,14 +144,14 @@ const formatMsUnit = (value: number) => `${formatMs(value)} ms`;
     >
       <template v-if="report" #actions>
         <a
-          class="inline-flex h-9 items-center rounded-md border border-line-strong bg-raised px-4 text-sm font-medium text-ink transition-colors hover:border-ink-faint"
+          class="inline-flex h-10 items-center rounded-md border border-line-strong bg-raised px-4 text-sm font-medium text-ink transition-colors hover:border-ink-faint"
           :href="`${apiBase}/api/benchmarks/csv?table=timings`"
           download
         >
           Timings CSV
         </a>
         <a
-          class="inline-flex h-9 items-center rounded-md border border-line-strong bg-raised px-4 text-sm font-medium text-ink transition-colors hover:border-ink-faint"
+          class="inline-flex h-10 items-center rounded-md border border-line-strong bg-raised px-4 text-sm font-medium text-ink transition-colors hover:border-ink-faint"
           :href="`${apiBase}/api/benchmarks/csv?table=scheduling`"
           download
         >
@@ -236,7 +236,7 @@ const formatMsUnit = (value: number) => `${formatMs(value)} ms`;
             Graph shape
             <select
               v-model="shape"
-              class="mt-1 block h-8 rounded-md border border-line-strong bg-raised px-2 text-sm text-ink"
+              class="mt-1 block h-10 rounded-md border border-line-strong bg-raised px-2 text-sm text-ink hover:border-ink-faint"
             >
               <option v-for="id in report.settings.shapes" :key="id" :value="id">
                 {{ SHAPE_META[id].label }}
@@ -375,7 +375,7 @@ const formatMsUnit = (value: number) => `${formatMs(value)} ms`;
               Graph shape
               <select
                 v-model="schedulingShape"
-                class="mt-1 block h-8 rounded-md border border-line-strong bg-raised px-2 text-sm text-ink"
+                class="mt-1 block h-10 rounded-md border border-line-strong bg-raised px-2 text-sm text-ink hover:border-ink-faint"
               >
                 <option v-for="id in schedulingShapes" :key="id" :value="id">
                   {{ SHAPE_META[id].label }}
@@ -386,7 +386,7 @@ const formatMsUnit = (value: number) => `${formatMs(value)} ms`;
               Nodes
               <select
                 v-model.number="schedulingSize"
-                class="mt-1 block h-8 rounded-md border border-line-strong bg-raised px-2 text-sm text-ink"
+                class="mt-1 block h-10 rounded-md border border-line-strong bg-raised px-2 text-sm text-ink hover:border-ink-faint"
               >
                 <option v-for="size in schedulingSizes" :key="size" :value="size">
                   {{ formatCount(size) }}

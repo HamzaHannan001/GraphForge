@@ -19,8 +19,8 @@ const RENDER_LIMIT = 1500;
 /** Long result lists are shortened on screen. */
 const LIST_LIMIT = 60;
 
-const route = useRoute();
-const graphId = computed(() => String(route.params.id));
+const currentRoute = useRoute();
+const graphId = computed(() => String(currentRoute.params.id));
 const api = useApi();
 
 // The stored graph and its statistics. Statistics come from the API; this
@@ -65,6 +65,36 @@ watch(
   { immediate: true },
 );
 
+// The critical path strip under the header. Loaded on its own so the page
+// does not wait for it; only an acyclic, non-empty graph has a critical path.
+const criticalRoute = shallowRef<CriticalPathAnalysis | null>(null);
+const routeState = ref<'loading' | 'ready' | 'cycle' | 'error' | 'empty'>('loading');
+const routeError = ref<string | null>(null);
+
+async function loadRoute() {
+  const loaded = data.value;
+  if (!loaded) return;
+  if (!loaded.statistics.isAcyclic) {
+    routeState.value = 'cycle';
+    return;
+  }
+  if (loaded.statistics.nodeCount === 0) {
+    routeState.value = 'empty';
+    return;
+  }
+  routeState.value = 'loading';
+  try {
+    criticalRoute.value = await api.post<CriticalPathAnalysis>(
+      `/api/graphs/${loaded.version.id}/critical-path`,
+    );
+    routeState.value = 'ready';
+  } catch (cause) {
+    routeError.value = describeError(cause);
+    routeState.value = 'error';
+  }
+}
+watch(data, () => loadRoute(), { immediate: true });
+
 const canRender = computed(() => draft.nodes.value.length <= RENDER_LIMIT || renderLarge.value);
 const selectedNodeData = computed(
   () => draft.nodes.value.find((node) => node.id === selectedNode.value) ?? null,
@@ -81,6 +111,11 @@ type Result =
 const result = ref<Result | null>(null);
 const running = ref<string | null>(null);
 const analysisError = ref<string | null>(null);
+
+function selectNodeFromRoute(id: string) {
+  selectedEdge.value = null;
+  selectedNode.value = id;
+}
 
 function clearResult() {
   result.value = null;
@@ -361,12 +396,12 @@ function downloadJson() {
 }
 
 const inputClass =
-  'h-8 w-full rounded-md border border-line-strong bg-canvas px-2.5 text-xs placeholder:text-ink-faint';
+  'h-10 w-full rounded-md border border-line-strong bg-canvas px-3 text-sm hover:border-ink-faint';
 </script>
 
 <template>
   <div>
-    <UiNotice v-if="error" tone="bad" title="Could not load this graph">
+    <UiNotice v-if="error" class="mt-8" tone="bad" title="Could not load this graph">
       <p>{{ describeError(error) }}</p>
       <div class="mt-3 flex gap-2">
         <UiButton size="sm" @click="refresh()">Try again</UiButton>
@@ -374,57 +409,79 @@ const inputClass =
       </div>
     </UiNotice>
 
-    <p v-else-if="loading" class="text-sm text-ink-muted">Loading…</p>
+    <PageLoading v-else-if="loading" />
 
     <template v-else-if="data">
       <PageHeader :title="`Graph version ${data.version.version}`">
         <template #breadcrumb>
-          <NuxtLink to="/projects" class="hover:text-ink">Projects</NuxtLink>
-          <span class="mx-1.5">/</span>
-          <NuxtLink :to="`/projects/${data.version.projectId}`" class="hover:text-ink">
+          <NuxtLink to="/projects" class="hover:text-ink hover:underline">Projects</NuxtLink>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <NuxtLink
+            :to="`/projects/${data.version.projectId}`"
+            class="hover:text-ink hover:underline"
+          >
             {{ data.version.projectName }}
           </NuxtLink>
-          <span class="mx-1.5">/</span>
-          <span>v{{ data.version.version }}</span>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <span aria-current="page">v{{ data.version.version }}</span>
         </template>
         <template #actions>
+          <UiButton variant="ghost" @click="downloadJson">
+            <UiIcon name="download" />
+            Export JSON
+          </UiButton>
+          <UiButton :to="`/graphs/${data.version.id}/benchmark`">Benchmark</UiButton>
+          <UiButton :to="`/graphs/${data.version.id}/what-if`">What-if</UiButton>
+          <UiButton :to="`/graphs/${data.version.id}/optimize`"> Optimization Lab </UiButton>
+        </template>
+        <template #figures>
+          <span title="Tasks in this version">
+            <b class="text-ink">{{ formatCount(data.statistics.nodeCount) }}</b> nodes
+          </span>
+          <span title="Dependencies between the tasks">
+            <b class="text-ink">{{ formatCount(data.statistics.edgeCount) }}</b> edges
+          </span>
+          <span title="Sum of all task durations: the time one worker needs">
+            <b class="text-ink">{{ formatDecimal(data.statistics.totalDuration) }}</b> total work
+          </span>
+          <span
+            :title="
+              data.statistics.maxDepth === null
+                ? 'Not defined for a cyclic graph'
+                : 'Longest dependency chain, in edges'
+            "
+          >
+            Maximum depth
+            <b class="text-ink">{{
+              data.statistics.maxDepth === null ? '–' : formatCount(data.statistics.maxDepth)
+            }}</b>
+          </span>
           <UiBadge v-if="draft.dirty.value" tone="warn">unsaved changes</UiBadge>
           <UiBadge v-else :tone="data.statistics.isAcyclic ? 'ok' : 'bad'">
             {{ data.statistics.isAcyclic ? 'acyclic' : 'contains cycles' }}
           </UiBadge>
-          <UiButton @click="downloadJson">Export JSON</UiButton>
-          <UiButton :to="`/graphs/${data.version.id}/benchmark`">Benchmark</UiButton>
-          <UiButton :to="`/graphs/${data.version.id}/what-if`">What-if</UiButton>
-          <UiButton variant="primary" :to="`/graphs/${data.version.id}/optimize`">
-            Optimization Lab
-          </UiButton>
         </template>
       </PageHeader>
 
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <UiStat label="Nodes" :value="formatCount(data.statistics.nodeCount)" />
-        <UiStat label="Edges" :value="formatCount(data.statistics.edgeCount)" />
-        <UiStat
-          label="Total duration"
-          :value="formatDecimal(data.statistics.totalDuration)"
-          hint="Sum of all task durations"
-        />
-        <UiStat
-          label="Maximum depth"
-          :value="data.statistics.maxDepth === null ? null : formatCount(data.statistics.maxDepth)"
-          :hint="
-            data.statistics.maxDepth === null
-              ? 'Not defined for a cyclic graph'
-              : 'Longest dependency chain, in edges'
-          "
-        />
-      </div>
+      <CriticalStrip
+        :analysis="criticalRoute"
+        :state="routeState"
+        :error="routeError"
+        :selected="selectedNode"
+        :note="
+          draft.dirty.value
+            ? `Drawn for the saved version ${data.version.version}, not your unsaved changes.`
+            : null
+        "
+        @select="selectNodeFromRoute"
+        @retry="loadRoute"
+      />
       <p v-if="draft.dirty.value" class="mt-2 text-xs text-ink-faint">
-        These figures describe the saved version {{ data.version.version }}, not your unsaved
+        The figures above describe the saved version {{ data.version.version }}, not your unsaved
         changes.
       </p>
 
-      <div class="mt-6 grid gap-6 xl:grid-cols-[1fr_22rem]">
+      <div class="mt-6 grid gap-6 xl:grid-cols-[1fr_24rem]">
         <!-- Graph view -->
         <div class="min-w-0">
           <ClientOnly v-if="canRender">
@@ -437,6 +494,7 @@ const inputClass =
               :focus-node="animating && !draft.dirty.value ? (currentVisit?.id ?? null) : null"
               :arrangement="data.statistics.isAcyclic ? 'layered' : 'circle'"
               :levels="draft.dirty.value ? null : data.levels"
+              :route="draft.dirty.value ? null : (criticalRoute?.highlight ?? null)"
               @select-node="selectedNode = $event"
               @select-edge="selectedEdge = $event"
             />
@@ -452,15 +510,23 @@ const inputClass =
 
         <!-- Side panel -->
         <div class="space-y-4">
-          <div class="flex gap-1 rounded-lg border border-line bg-surface p-1" role="tablist">
+          <div
+            class="flex gap-1 rounded-lg border border-line bg-signage p-1"
+            role="tablist"
+            aria-label="Panel"
+          >
             <button
               v-for="option in ['analyse', 'edit'] as const"
               :key="option"
               type="button"
               role="tab"
               :aria-selected="tab === option"
-              class="h-8 flex-1 rounded-md text-xs font-medium capitalize transition-colors"
-              :class="tab === option ? 'bg-raised text-ink' : 'text-ink-muted hover:text-ink'"
+              class="h-10 flex-1 rounded-md text-sm font-semibold capitalize transition-colors duration-150"
+              :class="
+                tab === option
+                  ? 'bg-raised text-ink shadow-[inset_0_-2px_0_var(--color-ink)]'
+                  : 'text-ink-muted hover:bg-raised hover:text-ink'
+              "
               @click="tab = option"
             >
               {{ option }}
@@ -469,12 +535,12 @@ const inputClass =
 
           <UiCard title="Selection">
             <p v-if="selectedNodeData" class="text-sm">
-              Node <code class="font-mono text-accent">{{ selectedNodeData.id }}</code>
+              Node <code class="font-mono font-semibold text-ink">{{ selectedNodeData.id }}</code>
               <span class="text-ink-muted"> · duration {{ selectedNodeData.duration }}</span>
             </p>
             <p v-else-if="selectedEdge" class="text-sm">
               Edge
-              <code class="font-mono text-accent"
+              <code class="font-mono font-semibold text-ink"
                 >{{ selectedEdge.from }} → {{ selectedEdge.to }}</code
               >
             </p>
@@ -544,7 +610,7 @@ const inputClass =
                   {{ formatCount(result.data.order.length) }} of
                   {{ formatCount(data.statistics.nodeCount) }} nodes.
                 </p>
-                <div class="rounded-md border border-line bg-canvas p-3">
+                <div class="rounded-md border border-line bg-signage p-3">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <UiButton
                       size="sm"
@@ -553,12 +619,16 @@ const inputClass =
                       :disabled="shown <= 1"
                       @click="stepBy(-1)"
                     >
-                      ◀
+                      <UiIcon name="previous" />
                     </UiButton>
                     <UiButton v-if="!playing" size="sm" variant="primary" @click="play">
+                      <UiIcon name="play" :size="14" />
                       {{ shown >= totalSteps ? 'Play from start' : 'Play' }}
                     </UiButton>
-                    <UiButton v-else size="sm" @click="stopPlayback">Pause</UiButton>
+                    <UiButton v-else size="sm" @click="stopPlayback">
+                      <UiIcon name="pause" :size="14" />
+                      Pause
+                    </UiButton>
                     <UiButton
                       size="sm"
                       variant="ghost"
@@ -566,14 +636,17 @@ const inputClass =
                       :disabled="shown >= totalSteps"
                       @click="stepBy(1)"
                     >
-                      ▶
+                      <UiIcon name="next" />
                     </UiButton>
-                    <UiButton size="sm" variant="ghost" @click="restart">Restart</UiButton>
+                    <UiButton size="sm" variant="ghost" @click="restart">
+                      <UiIcon name="restart" :size="14" />
+                      Restart
+                    </UiButton>
                     <label class="ml-auto text-xs text-ink-muted">
                       <span class="sr-only">Speed</span>
                       <select
                         v-model.number="speed"
-                        class="h-8 rounded-md border border-line-strong bg-raised px-2 text-xs"
+                        class="h-10 rounded-md border border-line-strong bg-raised px-2.5 text-sm hover:border-ink-faint"
                       >
                         <option v-for="option in SPEEDS" :key="option.ms" :value="option.ms">
                           {{ option.label }}
@@ -656,7 +729,7 @@ const inputClass =
               <div v-else class="space-y-2 text-sm">
                 <p>
                   Minimum completion time:
-                  <span class="tabular font-semibold text-accent">
+                  <span class="tabular text-lg font-bold text-route">
                     {{ formatDecimal(result.data.projectDuration) }}
                   </span>
                 </p>
@@ -682,7 +755,7 @@ const inputClass =
                         v-for="task in result.data.tasks.slice(0, 200)"
                         :key="task.id"
                         class="border-t border-line"
-                        :class="{ 'text-accent': task.isCritical }"
+                        :class="{ 'font-semibold text-route': task.isCritical }"
                       >
                         <td class="px-2 py-1 font-mono">{{ task.id }}</td>
                         <td class="tabular px-2 py-1 text-right">
@@ -755,7 +828,7 @@ const inputClass =
                 <form v-if="selectedNodeData" class="space-y-2" @submit.prevent="applyDuration">
                   <p class="text-xs font-medium text-ink-muted">
                     Selected node
-                    <code class="font-mono text-accent">{{ selectedNodeData.id }}</code>
+                    <code class="font-mono font-semibold text-ink">{{ selectedNodeData.id }}</code>
                   </p>
                   <div class="grid grid-cols-[1fr_auto] gap-2">
                     <input

@@ -27,6 +27,11 @@ const props = withDefaults(
      * layered arrangement puts level d on row d, so every edge points down.
      */
     levels?: string[][] | null;
+    /**
+     * The critical route, drawn quietly whenever no result is highlighted, so
+     * the longest chain is visible the moment the graph opens.
+     */
+    route?: GraphHighlight | null;
   }>(),
   {
     highlight: null,
@@ -36,6 +41,7 @@ const props = withDefaults(
     focusNode: null,
     arrangement: 'layered',
     levels: null,
+    route: null,
   },
 );
 
@@ -47,15 +53,20 @@ const emit = defineEmits<{
 // Cytoscape paints on a <canvas>, so it cannot read CSS variables.
 // These values mirror the design tokens in assets/css/main.css.
 const COLOR = {
-  node: '#171b22',
-  nodeBorder: '#343b48',
-  edge: '#3d4554',
-  ink: '#e7e9ee',
-  inkMuted: '#939bab',
-  accent: '#f08a3c',
-  bad: '#f26d6d',
-  info: '#5aa9f0',
+  node: '#24282b',
+  nodeBorder: '#41474b',
+  edge: '#4f565a',
+  ink: '#f2f1ec',
+  inkMuted: '#b6b8b2',
+  /** The critical route (--color-route). */
+  accent: '#f2c230',
+  bad: '#f0524a',
+  info: '#4d9be6',
+  selected: '#33393d',
 };
+
+/** Approximate width of one character of a 15px semibold Public Sans label. */
+const CHAR_WIDTH = 9;
 
 // Node and edge elements share one id namespace in Cytoscape; the prefixes
 // keep a node called "e:..." from colliding with an edge.
@@ -74,8 +85,8 @@ function toElements(graph: GraphInput): ElementDefinition[] {
         id: nodeKey(node.id),
         key: node.id,
         label: `${node.id}\n${node.duration}`,
-        // Box width from the longer of the two label lines (monospace, 11px).
-        width: Math.max(node.id.length, String(node.duration).length, 3) * 7,
+        // Pill width from the longer of the two label lines.
+        width: Math.max(node.id.length, String(node.duration).length, 3) * CHAR_WIDTH,
       },
     })),
     ...graph.edges.map((edge) => ({
@@ -91,7 +102,7 @@ function toElements(graph: GraphInput): ElementDefinition[] {
   ];
 }
 
-const ROW_GAP = 66;
+const ROW_GAP = 64;
 const COLUMN_GAP = 28;
 
 /**
@@ -116,7 +127,7 @@ function layeredLayout(): Map<string, { x: number; y: number }> | null {
   const boxWidth = new Map(
     props.graph.nodes.map((node) => [
       node.id,
-      Math.max(node.id.length, String(node.duration).length, 3) * 7 + 16,
+      Math.max(node.id.length, String(node.duration).length, 3) * CHAR_WIDTH + 24,
     ]),
   );
   return layeredPositions(props.graph, levels, {
@@ -192,7 +203,12 @@ function applyClasses() {
   if (cy === null) return;
   const instance = cy;
   instance.batch(() => {
-    instance.elements().removeClass('dim hl hl-accent hl-bad hl-info sel cur');
+    instance.elements().removeClass('dim hl hl-accent hl-bad hl-info sel cur route');
+    if (props.highlight === null && props.route !== null) {
+      for (const id of props.route.nodes) instance.getElementById(nodeKey(id)).addClass('route');
+      for (const edge of props.route.edges)
+        instance.getElementById(edgeKey(edge)).addClass('route');
+    }
     if (props.highlight !== null) {
       const toneClass = `hl hl-${props.tone}`;
       instance.elements().addClass('dim');
@@ -229,26 +245,31 @@ onMounted(async () => {
           selector: 'node',
           style: {
             shape: 'round-rectangle',
+            'corner-radius': '18',
             width: 'data(width)',
-            height: 30,
-            padding: '8px',
+            height: 40,
+            padding: '12px',
             'background-color': COLOR.node,
-            'border-width': 1,
+            'border-width': 1.5,
             'border-color': COLOR.nodeBorder,
             label: 'data(label)',
             color: COLOR.ink,
-            'font-size': 11,
-            'font-family': 'ui-monospace, Consolas, monospace',
+            'font-size': 15,
+            'font-weight': 600,
+            'line-height': 1.25,
+            'font-family': 'Public Sans, system-ui, sans-serif',
             'text-wrap': 'wrap',
             'text-valign': 'center',
             'text-halign': 'center',
-            'min-zoomed-font-size': 5,
+            // Below this the labels are unreadable anyway; hiding them keeps the
+            // shape of the graph clear until the viewer zooms in.
+            'min-zoomed-font-size': 9,
           },
         },
         {
           selector: 'edge',
           style: {
-            width: 1.5,
+            width: 2,
             'line-color': COLOR.edge,
             'target-arrow-color': COLOR.edge,
             'target-arrow-shape': 'triangle',
@@ -256,7 +277,15 @@ onMounted(async () => {
             'curve-style': 'bezier',
           },
         },
-        { selector: '.dim', style: { opacity: 0.3 } },
+        { selector: '.dim', style: { opacity: 0.25 } },
+        {
+          selector: 'node.route',
+          style: { 'border-width': 3, 'border-color': COLOR.accent, 'font-size': 17 },
+        },
+        {
+          selector: 'edge.route',
+          style: { width: 3.5, 'line-color': COLOR.accent, 'target-arrow-color': COLOR.accent },
+        },
         {
           selector: 'node.cur',
           style: {
@@ -267,8 +296,8 @@ onMounted(async () => {
             'underlay-padding': 8,
           },
         },
-        { selector: 'node.hl', style: { 'border-width': 2 } },
-        { selector: 'edge.hl', style: { width: 3 } },
+        { selector: 'node.hl', style: { 'border-width': 3 } },
+        { selector: 'edge.hl', style: { width: 4.5 } },
         { selector: 'node.hl-accent', style: { 'border-color': COLOR.accent } },
         { selector: 'node.hl-bad', style: { 'border-color': COLOR.bad } },
         { selector: 'node.hl-info', style: { 'border-color': COLOR.info } },
@@ -286,7 +315,11 @@ onMounted(async () => {
         },
         {
           selector: 'node.sel',
-          style: { 'border-width': 3, 'border-color': COLOR.ink, 'background-color': '#232832' },
+          style: {
+            'border-width': 3,
+            'border-color': COLOR.ink,
+            'background-color': COLOR.selected,
+          },
         },
         {
           selector: 'edge.sel',
@@ -329,23 +362,34 @@ watch(
   () => syncElements(false),
 );
 watch(
-  () => [props.highlight, props.tone, props.selectedNode, props.selectedEdge, props.focusNode],
+  () => [
+    props.highlight,
+    props.tone,
+    props.selectedNode,
+    props.selectedEdge,
+    props.focusNode,
+    props.route,
+  ],
   () => applyClasses(),
 );
 </script>
 
 <template>
-  <div class="relative h-[40rem] overflow-hidden rounded-lg border border-line bg-canvas">
+  <div class="relative h-[38rem] overflow-hidden rounded-lg border border-line bg-surface">
     <!-- Sized with h-full, not absolute positioning: Cytoscape sets `position: relative` on its container. -->
     <div ref="container" class="h-full w-full" role="img" aria-label="Dependency graph" />
     <p v-if="failed" class="absolute inset-x-0 top-4 text-center text-sm text-bad" role="alert">
       {{ failed }}
     </p>
     <div class="absolute top-3 right-3 flex gap-2">
-      <UiButton size="sm" @click="fit">Fit</UiButton>
-      <UiButton size="sm" @click="runLayout">Re-arrange</UiButton>
+      <UiButton size="sm" title="Zoom to show the whole graph" @click="fit">Fit</UiButton>
+      <UiButton size="sm" title="Put every node back in its layered position" @click="runLayout">
+        Re-arrange
+      </UiButton>
     </div>
-    <p class="pointer-events-none absolute bottom-3 left-3 text-xs text-ink-faint">
+    <p
+      class="pointer-events-none absolute bottom-3 left-3 rounded-md bg-signage/85 px-2.5 py-1 text-xs text-ink-muted"
+    >
       Scroll to zoom · drag to pan · click a node or edge to select it
     </p>
   </div>

@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { APP_NAME } from '@graphforge/shared';
 
+/**
+ * Each section keeps one route bullet, like a transit line: the same letter
+ * and colour wherever the section is named.
+ */
 const navigation = [
-  { label: 'Dashboard', to: '/' },
-  { label: 'Projects', to: '/projects' },
-  { label: 'Benchmarks', to: '/benchmarks' },
+  { label: 'Dashboard', to: '/', letter: 'D', bullet: 'bg-ink text-signage' },
+  { label: 'Projects', to: '/projects', letter: 'P', bullet: 'bg-info text-signage' },
+  { label: 'Benchmarks', to: '/benchmarks', letter: 'B', bullet: 'bg-ok text-signage' },
 ];
 
 const route = useRoute();
@@ -17,34 +21,49 @@ function isActive(to: string): boolean {
 </script>
 
 <template>
-  <div class="min-h-screen bg-canvas text-ink md:grid md:grid-cols-[14rem_1fr]">
-    <aside class="border-b border-line bg-surface md:min-h-screen md:border-r md:border-b-0">
-      <div class="flex h-14 items-center gap-2 border-line px-5 md:border-b">
-        <span class="size-2 rounded-full bg-accent" aria-hidden="true" />
-        <NuxtLink to="/" class="font-mono text-sm font-semibold tracking-tight">
+  <div class="min-h-screen bg-canvas text-ink md:grid md:grid-cols-[15rem_1fr]">
+    <a
+      href="#main"
+      class="sr-only z-50 rounded-md bg-accent px-4 py-2 font-semibold text-accent-ink focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+    >
+      Skip to content
+    </a>
+    <aside class="bg-signage md:sticky md:top-0 md:h-screen md:border-r md:border-line">
+      <div class="flex h-16 items-center px-5 md:h-20 md:px-6">
+        <NuxtLink to="/" class="text-xl font-bold tracking-[-0.01em] text-ink">
           {{ APP_NAME }}
         </NuxtLink>
       </div>
-      <nav class="flex gap-1 px-3 pb-3 md:flex-col md:py-4" aria-label="Main">
+      <nav
+        class="flex gap-1 overflow-x-auto px-3 pr-8 pb-3 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] md:flex-col md:overflow-visible md:pr-3 md:pb-6 md:[mask-image:none]"
+        aria-label="Main"
+      >
         <NuxtLink
           v-for="item in navigation"
           :key="item.to"
           :to="item.to"
-          class="rounded-md px-3 py-2 text-sm transition-colors"
+          class="flex shrink-0 items-center gap-2 rounded-md px-2.5 py-2 text-sm transition-colors duration-150 md:gap-3 md:px-3 md:py-2.5 md:text-base"
           :class="
             isActive(item.to)
-              ? 'bg-raised font-medium text-ink'
-              : 'text-ink-muted hover:bg-raised hover:text-ink'
+              ? 'bg-raised font-semibold text-ink'
+              : 'text-ink-muted hover:bg-surface hover:text-ink'
           "
           :aria-current="isActive(item.to) ? 'page' : undefined"
         >
+          <span
+            class="grid size-6 place-items-center rounded-full text-xs font-bold"
+            :class="item.bullet"
+            aria-hidden="true"
+          >
+            {{ item.letter }}
+          </span>
           {{ item.label }}
         </NuxtLink>
       </nav>
     </aside>
 
-    <main class="min-w-0 px-5 py-8 md:px-10">
-      <div class="mx-auto max-w-6xl">
+    <main id="main" tabindex="-1" class="min-w-0 px-5 pb-16 outline-none md:px-10">
+      <div>
         <slot />
       </div>
     </main>

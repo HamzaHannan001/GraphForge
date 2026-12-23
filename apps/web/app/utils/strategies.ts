@@ -37,15 +37,16 @@ export const STRATEGY_META: Record<SchedulingStrategyId, StrategyMeta> = {
 
 /** Colours for chart furniture drawn on a canvas, mirroring assets/css/main.css. */
 export const CHART_INK = {
-  text: '#939bab',
-  textStrong: '#e7e9ee',
-  grid: '#232832',
-  axis: '#343b48',
-  surface: '#11141a',
-  raised: '#171b22',
-  onFill: '#0a0c0f',
-  /** Marks critical (zero-slack) tasks; mirrors --color-ink. */
-  critical: '#e7e9ee',
+  text: '#b6b8b2',
+  textStrong: '#f2f1ec',
+  grid: '#2c3134',
+  axis: '#41474b',
+  surface: '#1b1e20',
+  raised: '#24282b',
+  onFill: '#0d0f10',
+  /** Marks critical (zero-slack) tasks; mirrors --color-route. */
+  critical: '#f2c230',
+  font: "'Public Sans', system-ui, sans-serif",
 };
 
 /** Escapes text before it is placed in chart tooltip HTML. Node ids are user input. */

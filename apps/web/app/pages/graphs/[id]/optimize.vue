@@ -251,12 +251,12 @@ watch([changed, workers, selected], () => {
 });
 
 const inputClass =
-  'h-9 rounded-md border border-line-strong bg-canvas px-3 text-sm placeholder:text-ink-faint';
+  'h-10 rounded-md border border-line-strong bg-canvas px-3 text-sm placeholder:text-ink-faint hover:border-ink-faint';
 </script>
 
 <template>
   <div>
-    <UiNotice v-if="error" tone="bad" title="Could not load this graph">
+    <UiNotice v-if="error" class="mt-8" tone="bad" title="Could not load this graph">
       <p>{{ describeError(error) }}</p>
       <div class="mt-3 flex gap-2">
         <UiButton size="sm" @click="refresh()">Try again</UiButton>
@@ -264,7 +264,7 @@ const inputClass =
       </div>
     </UiNotice>
 
-    <p v-else-if="loading" class="text-sm text-ink-muted">Loading…</p>
+    <PageLoading v-else-if="loading" />
 
     <template v-else-if="data">
       <PageHeader
@@ -272,16 +272,19 @@ const inputClass =
         :description="`Graph version ${data.version.version} · ${formatCount(data.statistics.nodeCount)} tasks · ${formatCount(data.statistics.edgeCount)} dependencies`"
       >
         <template #breadcrumb>
-          <NuxtLink to="/projects" class="hover:text-ink">Projects</NuxtLink>
-          <span class="mx-1.5">/</span>
-          <NuxtLink :to="`/projects/${data.version.projectId}`" class="hover:text-ink">
+          <NuxtLink to="/projects" class="hover:text-ink hover:underline">Projects</NuxtLink>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <NuxtLink
+            :to="`/projects/${data.version.projectId}`"
+            class="hover:text-ink hover:underline"
+          >
             {{ data.version.projectName }}
           </NuxtLink>
-          <span class="mx-1.5">/</span>
-          <NuxtLink :to="`/graphs/${data.version.id}`" class="hover:text-ink">
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
+          <NuxtLink :to="`/graphs/${data.version.id}`" class="hover:text-ink hover:underline">
             v{{ data.version.version }}
           </NuxtLink>
-          <span class="mx-1.5">/</span>
+          <span class="mx-2 text-ink-faint" aria-hidden="true">/</span>
           <span>Optimization Lab</span>
         </template>
         <template #actions>
@@ -484,7 +487,7 @@ const inputClass =
                   class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-muted"
                 >
                   <span v-if="criticalOnTimeline > 0" class="inline-flex items-center gap-2">
-                    <span class="inline-block h-[3px] w-5 rounded bg-ink" aria-hidden="true" />
+                    <span class="inline-block h-[3px] w-5 rounded bg-route" aria-hidden="true" />
                     Underlined, outlined bars: {{ formatCount(criticalOnTimeline) }} critical
                     task(s), no slack. Delaying any of them delays the build.
                   </span>
@@ -494,7 +497,7 @@ const inputClass =
                       v-model="taskQuery"
                       type="search"
                       placeholder="Task id"
-                      class="h-8 w-44 rounded-md border border-line-strong bg-canvas px-2.5 font-mono text-xs placeholder:font-sans placeholder:text-ink-faint"
+                      class="h-10 w-44 rounded-md border border-line-strong bg-canvas px-2.5 font-mono text-sm placeholder:font-sans placeholder:text-ink-faint hover:border-ink-faint"
                     />
                   </label>
                 </div>
@@ -552,7 +555,7 @@ const inputClass =
                 <select
                   v-model.number="scalingLimit"
                   aria-label="Largest worker count on the chart"
-                  class="h-8 rounded-md border border-line-strong bg-raised px-2 text-xs"
+                  class="h-10 rounded-md border border-line-strong bg-raised px-2 text-sm hover:border-ink-faint"
                 >
                   <option v-for="range in SCALING_RANGES" :key="range" :value="range">
                     {{ range }} workers
@@ -713,7 +716,7 @@ const inputClass =
                   class="rounded border px-2 py-0.5 font-mono text-xs"
                   :class="
                     node.reason === 'changed'
-                      ? 'border-accent/50 text-accent'
+                      ? 'border-ink bg-ink text-signage font-semibold'
                       : 'border-line-strong text-ink-muted'
                   "
                   :title="
@@ -726,8 +729,8 @@ const inputClass =
                 </li>
               </ol>
               <p class="mt-2 text-xs text-ink-faint">
-                <span class="text-accent">Orange outline</span>: changed. Grey: must rebuild because
-                it depends on a changed task.
+                <span class="font-semibold text-ink">Filled white</span>: changed. Outlined grey:
+                must rebuild because it depends on a changed task.
                 <span v-if="incremental.affected.length > LIST_LIMIT">
                   Showing the first {{ LIST_LIMIT }}.
                 </span>
