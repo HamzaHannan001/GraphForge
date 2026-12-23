@@ -277,7 +277,7 @@ async function importGraph() {
           </div>
           <ul v-else>
             <li
-              v-for="version in data.versions"
+              v-for="(version, index) in data.versions"
               :key="version.id"
               class="flex items-center justify-between gap-4 border-b border-line px-5 py-3 last:border-b-0"
             >
@@ -298,7 +298,18 @@ async function importGraph() {
                   </p>
                 </div>
               </div>
-              <UiButton size="sm" :to="`/graphs/${version.id}`">Open</UiButton>
+              <div class="flex shrink-0 items-center gap-2">
+                <!-- Versions are listed newest first, so the next row is the previous version. -->
+                <UiButton
+                  v-if="data.versions[index + 1]"
+                  size="sm"
+                  variant="ghost"
+                  :to="`/graphs/${data.versions[index + 1]!.id}/compare?with=${version.id}`"
+                >
+                  Compare with v{{ data.versions[index + 1]!.version }}
+                </UiButton>
+                <UiButton size="sm" :to="`/graphs/${version.id}`">Open</UiButton>
+              </div>
             </li>
           </ul>
         </UiCard>
