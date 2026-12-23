@@ -66,7 +66,12 @@ test('the full demonstration scenario', async ({ page }) => {
   await test.step('6-7: cycle detection highlights the nodes involved', async () => {
     await page.getByRole('button', { name: 'Find cycles' }).click();
     await expect(page.getByText(/circular dependency/).first()).toBeVisible();
-    const bad = await canvas<string[]>(page, `cy.$('node.hl-bad').map((n) => n.data('key'))`);
+    // The page already mentions the circular dependency before the cycle search
+    // answers, so wait for the highlight itself rather than for that text.
+    const highlighted = () =>
+      canvas<string[]>(page, `cy.$('node.hl-bad').map((n) => n.data('key'))`);
+    await expect.poll(highlighted).toContain('release');
+    const bad = await highlighted();
     expect(bad).toContain('release');
     expect(bad).toContain('config');
     // Modules that nothing on the cycle depends on are not part of it.
