@@ -63,6 +63,9 @@ const COLOR = {
   bad: '#f0524a',
   info: '#4d9be6',
   selected: '#33393d',
+  /** Fill of a node on the critical route: the route colour, barely there. */
+  routeFill: '#2a2618',
+  hoverBorder: '#6b7378',
 };
 
 /** Approximate width of one character of a 15px semibold Public Sans label. */
@@ -74,6 +77,10 @@ const nodeKey = (id: string) => `n:${id}`;
 const edgeKey = (edge: GraphEdgeInput) => `e:${JSON.stringify([edge.from, edge.to])}`;
 
 const container = ref<HTMLDivElement | null>(null);
+/** The legend explains the yellow route only while it is what is drawn. */
+const showRouteKey = computed(
+  () => props.highlight === null && props.route !== null && props.route.nodes.length > 0,
+);
 const failed = ref<string | null>(null);
 let cy: Core | null = null;
 
@@ -102,7 +109,12 @@ function toElements(graph: GraphInput): ElementDefinition[] {
   ];
 }
 
-const ROW_GAP = 64;
+/**
+ * Space between dependency levels. Shallow graphs get room for their edges to
+ * read clearly; deep ones keep tight rows so the labels stay legible once the
+ * whole graph is fitted into view.
+ */
+const rowGap = (levelCount: number) => (levelCount <= 8 ? 100 : 64);
 const COLUMN_GAP = 28;
 
 /**
@@ -132,7 +144,7 @@ function layeredLayout(): Map<string, { x: number; y: number }> | null {
   );
   return layeredPositions(props.graph, levels, {
     boxWidth: (id) => boxWidth.get(id)!,
-    rowGap: ROW_GAP,
+    rowGap: rowGap(levels.length),
     columnGap: COLUMN_GAP,
   });
 }
@@ -250,7 +262,7 @@ onMounted(async () => {
             height: 40,
             padding: '12px',
             'background-color': COLOR.node,
-            'border-width': 1.5,
+            'border-width': 1,
             'border-color': COLOR.nodeBorder,
             label: 'data(label)',
             color: COLOR.ink,
@@ -269,22 +281,27 @@ onMounted(async () => {
         {
           selector: 'edge',
           style: {
-            width: 2,
+            width: 1.5,
             'line-color': COLOR.edge,
             'target-arrow-color': COLOR.edge,
             'target-arrow-shape': 'triangle',
-            'arrow-scale': 0.9,
+            'arrow-scale': 0.8,
             'curve-style': 'bezier',
           },
         },
         { selector: '.dim', style: { opacity: 0.25 } },
+        { selector: 'node.hover', style: { 'border-color': COLOR.hoverBorder } },
         {
           selector: 'node.route',
-          style: { 'border-width': 3, 'border-color': COLOR.accent, 'font-size': 17 },
+          style: {
+            'border-width': 2,
+            'border-color': COLOR.accent,
+            'background-color': COLOR.routeFill,
+          },
         },
         {
           selector: 'edge.route',
-          style: { width: 3.5, 'line-color': COLOR.accent, 'target-arrow-color': COLOR.accent },
+          style: { width: 2.5, 'line-color': COLOR.accent, 'target-arrow-color': COLOR.accent },
         },
         {
           selector: 'node.cur',
@@ -296,8 +313,8 @@ onMounted(async () => {
             'underlay-padding': 8,
           },
         },
-        { selector: 'node.hl', style: { 'border-width': 3 } },
-        { selector: 'edge.hl', style: { width: 4.5 } },
+        { selector: 'node.hl', style: { 'border-width': 2.5 } },
+        { selector: 'edge.hl', style: { width: 3 } },
         { selector: 'node.hl-accent', style: { 'border-color': COLOR.accent } },
         { selector: 'node.hl-bad', style: { 'border-color': COLOR.bad } },
         { selector: 'node.hl-info', style: { 'border-color': COLOR.info } },
@@ -316,18 +333,27 @@ onMounted(async () => {
         {
           selector: 'node.sel',
           style: {
-            'border-width': 3,
+            'border-width': 2.5,
             'border-color': COLOR.ink,
             'background-color': COLOR.selected,
           },
         },
         {
           selector: 'edge.sel',
-          style: { width: 4, 'line-color': COLOR.ink, 'target-arrow-color': COLOR.ink },
+          style: { width: 3, 'line-color': COLOR.ink, 'target-arrow-color': COLOR.ink },
         },
       ],
     });
 
+    // Hover feedback: a lighter outline and a pointer, so nodes read as clickable.
+    cy.on('mouseover', 'node', (event) => {
+      event.target.addClass('hover');
+      if (container.value) container.value.style.cursor = 'pointer';
+    });
+    cy.on('mouseout', 'node', (event) => {
+      event.target.removeClass('hover');
+      if (container.value) container.value.style.cursor = '';
+    });
     cy.on('tap', (event) => {
       if (event.target === cy) {
         emit('selectNode', null);
@@ -375,7 +401,9 @@ watch(
 </script>
 
 <template>
-  <div class="relative h-[38rem] overflow-hidden rounded-lg border border-line bg-surface">
+  <div
+    class="graph-canvas relative h-[38rem] overflow-hidden rounded-lg border border-line bg-surface"
+  >
     <!-- Sized with h-full, not absolute positioning: Cytoscape sets `position: relative` on its container. -->
     <div ref="container" class="h-full w-full" role="img" aria-label="Dependency graph" />
     <p v-if="failed" class="absolute inset-x-0 top-4 text-center text-sm text-bad" role="alert">
@@ -388,9 +416,24 @@ watch(
       </UiButton>
     </div>
     <p
-      class="pointer-events-none absolute bottom-3 left-3 rounded-md bg-signage/85 px-2.5 py-1 text-xs text-ink-muted"
+      v-if="showRouteKey"
+      class="pointer-events-none absolute top-3 left-3 flex items-center gap-2 rounded-md bg-signage/85 px-2.5 py-1 text-xs text-ink-muted"
+    >
+      <span class="h-0.5 w-5 rounded-full bg-route" aria-hidden="true" />
+      Critical path: the longest chain, which sets the finish time
+    </p>
+    <p
+      class="pointer-events-none absolute bottom-3 left-3 rounded-md bg-signage/85 px-2.5 py-1 text-xs text-ink-faint"
     >
       Scroll to zoom · drag to pan · click a node or edge to select it
     </p>
   </div>
 </template>
+
+<style scoped>
+/* A faint dot grid gives the canvas a sense of space without competing with the graph. */
+.graph-canvas {
+  background-image: radial-gradient(circle, var(--color-line) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+}
+</style>
